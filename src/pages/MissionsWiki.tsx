@@ -131,7 +131,7 @@ export default function MissionsWiki() {
         if (!baseConfig) return base;
         // Formula: base * (1 + (level - 1) * (multiplier - 1))
         const multiplier = baseConfig.HealthAndDamageLevelMultiplier;
-        return Math.floor(base * (1 + (clanPoints - 1) * (multiplier - 1)));
+        return Math.floor(base * Math.pow(multiplier, clanPoints - 1));
     };
 
     if (loading) {
@@ -250,7 +250,6 @@ export default function MissionsWiki() {
                 <div className="flex flex-col md:flex-row justify-between items-end gap-4 border-b border-border pb-4">
                     <div className="space-y-1">
                         <h2 className="text-2xl font-black text-white uppercase tracking-tight flex items-center gap-2">
-                            <Sword className="w-6 h-6 text-red-500" />
                             Available Missions
                         </h2>
                         <p className="text-xs text-text-muted uppercase font-black">Stats scaled to Level {clanPoints}</p>
@@ -276,9 +275,9 @@ export default function MissionsWiki() {
                         // Formula: BasePower(Level 1) * (Multiplier ^ (Level - 1))
                         // Base Power is calculated for a team of 3 (Supports)
                         const multiplier = baseConfig?.HealthAndDamageLevelMultiplier || 1.524;
-                        const baseUnitPower = ((battle.BaseDamage * 8) + battle.BaseHealth) * 3;
-                        const baseTeamPower = baseUnitPower * 3;
-                        const suggestedPower = baseTeamPower * Math.pow(multiplier, clanPoints - 1);
+                        // The game uses a fixed baseline for suggested power regardless of the specific mission stats
+                        const fixedBasePower = 144000;
+                        const suggestedPower = fixedBasePower * Math.pow(multiplier, clanPoints - 1);
 
                         return (
                             <Card key={battle.MissionId} className={cn(
@@ -304,12 +303,6 @@ export default function MissionsWiki() {
                                             {battle.MissionTitleId.replace(/([A-Z])/g, ' $1').trim()}
                                         </h3>
                                     </div>
-                                    <div className={cn(
-                                        "w-12 h-12 rounded-2xl flex items-center justify-center border-2 transition-all duration-500 group-hover:rotate-[360deg]",
-                                        "bg-accent-primary/5 border-accent-primary/30"
-                                    )}>
-                                        <Sword className={cn("w-6 h-6", "text-accent-primary")} />
-                                    </div>
                                 </div>
 
                                 {/* Stats Body */}
@@ -317,7 +310,7 @@ export default function MissionsWiki() {
                                     <div className="grid grid-cols-2 gap-4">
                                         <div className="space-y-1">
                                             <div className="flex items-center gap-1.5 text-[9px] font-black text-red-400 uppercase opacity-80">
-                                                <Sword size={10} /> Enemy ATK
+                                                Enemy ATK
                                             </div>
                                             <div className="text-xl font-black text-white tracking-tighter">
                                                 {formatNumber(scaledDmg)}
