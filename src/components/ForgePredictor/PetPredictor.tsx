@@ -1,0 +1,219 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Plus, Trash2, Search, StopCircle, X } from 'lucide-react';
+import { SandboxPanel } from '../UI/SandboxPanel';
+import { useTreeModifiers } from '../../hooks/useCalculatedStats';
+import { useTreeLimits } from '../../hooks/useTreeLimits';
+import { Card } from '../UI/Card';
+import { Button } from '../UI/Button';
+import { UnitSpriteIcon } from '../UI/UnitSpriteIcon';
+import { EggIcon } from '../UI/EggIcon';
+import { useGameData } from '../../hooks/useGameData';
+import { usePetNames } from '../../hooks/usePetNames';
+import { useProfile } from '../../context/ProfileContext';
+import { useGameDataContext } from '../../context/GameDataContext';
+import { summonLevelsAt, summonLevelsByAscension } from '../../utils/summonEngine';
+import { cn, getRarityBgStyle } from '../../lib/utils';
+import { STAT_IDS, gamePercent, statName } from './model';
+import { Select } from './RollEditor';
+
+/**
+ * Pet predictor. Binary 2.12.1: every egg keeps the egg summon seed it was summoned with (CreateEggModel stores
+ * SummonModel.Seed), and hatching rolls the pet and its substats from that seed alone. The pet inside an egg is fixed
+ * at summon time, whatever the hatch order. Recovery needs the hatched pets in summon order.
+ */
+type Status = 'hatched' | 'egg' | 'free' | 'skip';
+type PetEgg = { rarity: number; status: Status; id: number | ''; stats: { k: string; percent: string }[] };
+type Saved = { eggs: PetEgg[]; level: string; ascension: string; seed?: string; progress?: string; batch?: string };
+const chip = 'rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors';
+const PERCENT = /^\d+(?:[.,]\d{1,4})?$/;
+const blank = (rarity = 0): PetEgg => ({ rarity, status: 'hatched', id: '', stats: [] });
+const newWorker = () => new Worker(`${import.meta.env.BASE_URL}forge-seed-lab/predictor-worker.js`);
+const load = (key: string): Saved | null => { try { return JSON.parse(localStorage.getItem(key) ?? 'null'); } catch { return null; } };
+const store = (key: string, s: Saved) => { try { localStorage.setItem(key, JSON.stringify(s)); } catch { /* blocked storage: inputs last for this visit */ } };
+const hours = (s: number) => { const d = Math.floor(s / 86400), h = Math.round((s % 86400) / 3600); return d ? `${d} d${h ? ` ${h} h` : ''}` : `${Math.round(s / 360) / 10} h`; };
+
+/**
+ * Mounts (binary 2.12.1): the mount is rolled on the summon's own generator, right after the free summon roll (paid mounts
+ * only) and the rarity, so mounts are entered as they come out of the summons, paid or free extra.
+ */
+export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet' | 'mount' }) {
+    const mount = kind === 'mount', STORAGE = mount ? 'mount-seed-lab' : 'pet-seed-lab', unit = mount ? 'mount' : 'pet';
+    const { profile } = useProfile();
+    const { selectedVersion } = useGameDataContext();
+    const { data: petLibrary } = useGameData<any>(mount ? 'MountLibrary.json' : 'PetLibrary.json');
+    const { data: unlock } = useGameData<any>('SecondaryStatPetUnlockLibrary.json');
+    const { data: summonConfig } = useGameData<any>(mount ? 'MountSummonConfig.json' : 'EggSummonConfig.json');
+    const { data: eggLibrary } = useGameData<any>('EggLibrary.json');
+    const { data: spriteMapping } = useGameData<any>('ManualSpriteMapping.json');
+    const petNames = usePetNames();
+    const saved = useMemo(() => load(STORAGE), [STORAGE]);
+    const [eggs, setEggs] = useState<PetEgg[]>(saved?.eggs?.length ? saved.eggs : [blank()]);
+    const [level, setLevel] = useState(saved?.level ?? String((mount ? profile.misc.mountCalculatorLevel : profile.misc.eggSummonLevel) || 1));
+    const [ascension, setAscension] = useState(saved?.ascension ?? String((mount ? profile.misc.mountAscensionLevel : profile.misc.petAscensionLevel) || 0));
+    const [seed, setSeed] = useState(saved?.seed ?? '');
+    const [summonProgress, setSummonProgress] = useState(saved?.progress ?? String((mount ? profile.misc.mountCalculatorProgress : profile.misc.eggSummonProgress) || 0));
+    const [batch, setBatch] = useState(saved?.batch ?? '');
+    // Extra (free) unit chance: the FreebieChance the summon rolls, from the trees as the summon calculators read it, or the sandbox.
+    const treeModifiers = useTreeModifiers(), treeLimits = useTreeLimits(), chanceNode = mount ? 'ExtraMountChance' : 'ExtraEggChance';
+    const profileChance = treeModifiers[chanceNode] || 0, [sandboxChance, setSandboxChance] = useState<number | null>(null), chance = sandboxChance ?? profileChance;
+    const [busy, setBusy] = useState(false), [progress, setProgress] = useState<any>(null), [status, setStatus] = useState(''), [error, setError] = useState('');
+    const [timeline, setTimeline] = useState<any>(null);
+    const worker = useRef<Worker | null>(null);
+    useEffect(() => () => worker.current?.terminate(), []);
+    useEffect(() => store(STORAGE, { eggs, level, ascension, seed, progress: summonProgress, batch }), [STORAGE, eggs, level, ascension, seed, summonProgress, batch]);
+
+    // Rarities in PetLibrary order; pets of each rarity in config order (the Choice list of the hatch).
+    const cfg = useMemo(() => {
+        if (!petLibrary || !unlock || !summonConfig) return null;
+        const rows = Object.values<any>(petLibrary).map(p => p.PetId ?? p.MountId);
+        const rarities = [...new Set(rows.map(p => p.Rarity as string))];
+        const tables = summonLevelsByAscension(summonConfig), levels = summonLevelsAt(tables, Number(ascension) || 0);
+        return {
+            kind, rarities,
+            lists: rarities.map(r => rows.filter(p => p.Rarity === r).map(p => p.Id as number)),
+            counts: rarities.map(r => unlock[r]?.NumberOfSecondStats ?? 0),
+            ascended: (Number(ascension) || 0) >= 1,
+            levels: levels.map((row: any) => rarities.map(r => Number(row?.[r]) || 0)),
+            required: levels.map((row: any) => Number(row?.SummonsRequired) || 0),
+        };
+    }, [kind, petLibrary, unlock, summonConfig, ascension]);
+    const maxLevel = cfg?.levels.length ?? 1;
+    const sizes: number[] = summonConfig?.PossibleSummonCount ?? [1], batchSize = Number(batch) || sizes[0] || 1;
+    const levelIndex = Math.min(Math.max(1, Number(level) || 1), maxLevel) - 1;
+    const statCount = (rarity: number) => !cfg ? 0 : cfg.ascended ? cfg.counts[cfg.counts.length - 1] : cfg.counts[rarity];
+    const sprite = (rarity: number, id: number) => {
+        const name = cfg?.rarities[rarity], entry = Object.entries<any>(spriteMapping?.[mount ? 'mounts' : 'pets']?.mapping ?? {}).find(([, v]) => v.rarity === name && v.id === id);
+        return entry ? Number(entry[0]) : null;
+    };
+    const petName = (rarity: string, id: number) => mount ? (Object.values<any>(spriteMapping?.mounts?.mapping ?? {}).find(v => v.rarity === rarity && v.id === id)?.name?.replace(/([a-z])([A-Z])/g, '$1 $2') ?? `Mount #${id}`) : petNames(rarity, id);
+    const PetIcon = ({ rarity, id, size = 'w-10 h-10' }: { rarity: number; id: number; size?: string }) => (
+        <div className={cn(size, 'rounded-lg shrink-0')} style={getRarityBgStyle(cfg?.rarities[rarity] ?? 'Common')}>
+            {spriteMapping?.[mount ? 'mounts' : 'pets'] && <UnitSpriteIcon section={spriteMapping[mount ? 'mounts' : 'pets']} unitKey={sprite(rarity, id)} ascensionLevel={Number(ascension) || 0} version={selectedVersion} className="w-full h-full p-0.5" />}
+        </div>
+    );
+    const perfection = (k: number, percent: number) => Math.round(percent / (model.statRanges[k].upper * 100) * 100);
+    const Stats = ({ stats }: { stats: any[] }) => <div className="flex flex-wrap gap-1">{stats.map(s => <span key={s.k} className="rounded-md bg-white/5 px-2 py-0.5 text-xs"><b>{gamePercent(s.percent)}%</b> {statName(s.k)} <span className="text-text-muted">({perfection(s.k, s.percent)}%)</span></span>)}</div>;
+
+    const update = (i: number, patch: Partial<PetEgg>) => setEggs(list => list.map((e, j) => j === i ? { ...e, ...patch } : e));
+    const shown = (e: PetEgg) => e.status === 'hatched' || e.status === 'free';
+    const complete = (e: PetEgg) => shown(e) && e.stats.filter(s => s.k !== '' && /^\d+(?:[.,]\d{1,4})?$/.test(s.percent.trim())).length === statCount(e.rarity);
+    const ready = eggs.filter(complete).length;
+    const payload = () => ({
+        pets: cfg, level: levelIndex, progress: Math.max(0, Math.floor(Number(summonProgress) || 0)), chance, batch: batchSize, ahead: 100, model: { version: model.version, ascension: 0 }, modelData: model,
+        eggs: eggs.map(e => e.status === 'skip' ? { skip: true } : e.status === 'egg' ? { rarity: e.rarity, hatched: false } : { rarity: e.rarity, hatched: true, free: e.status === 'free', id: e.id, stats: e.stats }),
+    });
+    const stop = () => { worker.current?.terminate(); worker.current = null; setBusy(false); };
+    const run = (message: any) => {
+        stop(); setError(''); setBusy(true); setProgress(null);
+        const w = newWorker(); worker.current = w;
+        w.onmessage = ({ data: r }) => {
+            if (worker.current !== w) return;
+            if (r.kind === 'progress') { setProgress(r); return; }
+            if (r.kind === 'error') { if (/^Not enough (pets|mounts)/.test(r.message)) setStatus(r.message); else setError(r.message); stop(); return; }
+            if (r.kind === 'pets-done') {
+                if (r.count === 1) { setSeed(r.seeds[0]); setTimeline(r.timeline); setStatus('Seed recovered.'); }
+                else { setTimeline(null); setStatus(r.count ? `${r.count} seeds still fit. Add the next ${mount ? 'summoned mount' : 'hatched pet'}.` : r.reason ?? `No seed fits these ${unit}s. Check the order, the rarities and the values.`); }
+                stop();
+            }
+            if (r.kind === 'pets-forecast') { setTimeline(r.timeline); stop(); }
+        };
+        w.onerror = () => { setError('The worker stopped.'); stop(); };
+        w.postMessage(message);
+    };
+    // With a known seed, entering more eggs only replays the forecast; the search runs again only on demand.
+    useEffect(() => {
+        if (!seed || !cfg || busy) return;
+        const t = setTimeout(() => run({ kind: 'pets-forecast', seed, ...payload() }), 300);
+        return () => clearTimeout(t);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [seed, cfg, eggs, levelIndex, summonProgress, chance, batchSize]);
+
+    if (!cfg || (!mount && !eggLibrary)) return <Card className="p-4 text-sm text-text-muted">Loading {unit} data…</Card>;
+    const rarityName = (r: number) => cfg.rarities[r];
+    const hatchTime = (r: number) => eggLibrary?.[rarityName(r)]?.HatchTime;
+
+    return <div className="space-y-4">
+        <Card className="p-4 space-y-3">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                    <h2 className="font-semibold">{mount ? 'Mounts, in summon order' : 'Pet eggs, in summon order'}</h2>
+                    {mount ? <p className="text-xs text-text-muted max-w-2xl">Each summoned mount uses the next mount summon seed, like a forge. List your mounts in the order they came out of the summons, with their substats exactly as shown. A free extra mount (from the free summon chance) comes after the paid ones of that summon and rolls differently: mark it as "Free extra". Usually 8 to 10 mounts pin down the seed.</p>
+                    : <p className="text-xs text-text-muted max-w-2xl">Every egg keeps the seed it was summoned with, so the pet inside is decided when you summon the egg, not when you hatch it. List your eggs in the order they came out of the summons: hatched ones with their pet and substats, eggs still waiting as "Not hatched". Usually 8 to 10 hatched pets pin down the seed.</p>}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                    <Select label={mount ? 'Mount ascension' : 'Pet ascension'} value={ascension} onChange={setAscension}>{summonLevelsByAscension(summonConfig).map((_, a) => <option key={a} value={a}>{a}</option>)}</Select>
+                    <label className="block text-xs text-text-secondary space-y-1"><span>Summon level</span><input type="number" min={1} max={maxLevel} value={level} onChange={e => setLevel(e.target.value)} className="w-20 bg-bg-input border border-border rounded-lg px-3 py-2 text-sm" /></label>
+                    <label className="block text-xs text-text-secondary space-y-1"><span>Level progress</span><input type="number" min={0} value={summonProgress} onChange={e => setSummonProgress(e.target.value)} className="w-24 bg-bg-input border border-border rounded-lg px-3 py-2 text-sm" /></label>
+                    <Select label="Summon size" value={batchSize} onChange={setBatch}>{sizes.map(n => <option key={n} value={n}>x{n}</option>)}</Select>
+                </div>
+            </div>
+            <SandboxPanel onReset={() => setSandboxChance(null)} fields={[{ key: 'extraChance', label: mount ? 'Extra mount chance' : 'Extra egg chance', value: chance, profileValue: profileChance, min: 0, ...treeLimits.personal(chanceNode), onChange: (v: number) => setSandboxChance(v) }]} />
+            <div className="space-y-2">{eggs.map((e, i) => <div key={i} className={cn('rounded-xl border p-3 space-y-2', complete(e) ? 'border-accent-primary/40' : 'border-border')}>
+                <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-semibold text-text-muted w-8">#{i + 1}</span>
+                    <div className="flex flex-wrap gap-1">{cfg.rarities.map((r, ri) => <button key={r} onClick={() => update(i, { rarity: ri, id: '', stats: e.stats.slice(0, statCount(ri)) })} className={cn('px-2 py-1 rounded-md text-xs border', e.rarity === ri ? 'border-accent-primary text-text-primary' : 'border-transparent text-text-muted')} style={e.rarity === ri ? getRarityBgStyle(r) : undefined}>{r}</button>)}</div>
+                    <div className="flex gap-1 ml-auto">{((mount ? [['hatched', 'Paid'], ['free', 'Free extra'], ['skip', 'Unknown']] : [['hatched', 'Hatched'], ['egg', 'Not hatched'], ['skip', 'Unknown']]) as [Status, string][]).map(([s, label]) => <button key={s} onClick={() => update(i, { status: s })} className={cn('px-2 py-1 rounded-md text-xs', e.status === s ? 'bg-accent-primary/15 text-accent-primary' : 'text-text-muted hover:bg-white/5')}>{label}</button>)}
+                        <button aria-label={`Remove ${mount ? 'mount' : 'egg'}`} onClick={() => setEggs(list => list.length > 1 ? list.filter((_, j) => j !== i) : [blank()])} className="p-1 text-text-muted hover:text-red-400"><Trash2 size={14} /></button></div>
+                </div>
+                {shown(e) && <div className="flex flex-wrap items-center gap-3">
+                    <div className="flex gap-1">{cfg.lists[e.rarity].map(id => <button key={id} title={petName(rarityName(e.rarity), id)} onClick={() => update(i, { id: e.id === id ? '' : id })} className={cn('rounded-lg border-2', e.id === id ? 'border-accent-primary' : 'border-transparent opacity-60 hover:opacity-100')}><PetIcon rarity={e.rarity} id={id} /></button>)}</div>
+                    <div className="grid gap-2 flex-1 min-w-[16rem]">{Array.from({ length: statCount(e.rarity) }, (_, j) => {
+                        const s = e.stats[j] ?? { k: '', percent: '' }, set = (patch: any) => { const stats = [...e.stats]; while (stats.length <= j) stats.push({ k: '', percent: '' }); stats[j] = { ...s, ...patch }; update(i, { stats }); };
+                        const inputId = `${unit}-${i}-stat-${j}`, range = s.k !== '' ? model.statRanges[Number(s.k)] : null;
+                        if (s.k === '') return <div key={j} className="rounded-lg border border-dashed border-border p-2">
+                            <div className="text-[11px] text-text-muted mb-1.5">Substat {j + 1}: pick it</div>
+                            <div className="flex flex-wrap gap-1">{STAT_IDS.map((_, k) => <button key={k} disabled={!model.rollable.includes(k) || e.stats.some((o, m) => m !== j && o.k !== '' && (Number(o.k) === k || (k === 7 && Number(o.k) === 8) || (k === 8 && Number(o.k) === 7)))}
+                                onClick={() => { set({ k: String(k), percent: '' }); setTimeout(() => document.getElementById(inputId)?.focus(), 0); }}
+                                className={cn(chip, 'border-border text-text-secondary hover:text-text-primary hover:border-accent-primary/60 disabled:opacity-30 disabled:pointer-events-none')}>{statName(k)}</button>)}</div>
+                        </div>;
+                        return <div key={j} className={cn('rounded-lg border p-2 flex flex-wrap items-center gap-2', PERCENT.test(s.percent.trim()) ? 'border-green-500/40 bg-green-500/5' : 'border-border')}>
+                            <button onClick={() => set({ k: '', percent: '' })} title="Change substat" className={cn(chip, 'border-accent-primary/50 text-text-primary bg-accent-primary/10 flex items-center gap-1')}>{statName(s.k)}<X size={12} className="opacity-60" /></button>
+                            <label className="flex items-center gap-1.5 flex-1 min-w-[8rem]">
+                                <input id={inputId} aria-label={`${statName(s.k)} percentage`} type="text" inputMode="decimal" value={s.percent} onFocus={ev => ev.target.select()}
+                                    onChange={ev => { if (/^[0-9.,]*$/.test(ev.target.value)) set({ percent: ev.target.value }); }}
+                                    placeholder="e.g. 9.67" className="w-full bg-bg-input border border-border rounded-md px-2.5 py-1.5 text-base font-mono focus:border-accent-primary outline-none" />
+                                <span className="text-text-muted text-sm">%</span>
+                            </label>
+                            {range && <span className="text-[10px] text-text-muted">{+(range.lower * 100).toFixed(2)} to {+(range.upper * 100).toFixed(2)}%</span>}
+                        </div>;
+                    })}</div>
+                </div>}
+                {e.status === 'egg' && <p className="text-xs text-text-muted">Waiting to hatch. Base hatch time {hours(hatchTime(e.rarity))}.</p>}
+            </div>)}</div>
+            <div className="flex flex-wrap items-center gap-2">
+                <Button size="sm" variant="secondary" onClick={() => setEggs(list => [...list, blank(list[list.length - 1]?.rarity ?? 0)])}><Plus size={14} className="mr-1" />{mount ? 'Add mount' : 'Add egg'}</Button>
+                {busy ? <Button size="sm" variant="secondary" onClick={stop}><StopCircle size={14} className="mr-1" />Stop</Button>
+                    : <Button size="sm" disabled={!ready} onClick={() => { setSeed(''); setTimeline(null); setStatus('Searching every 64-bit seed…'); run({ kind: 'pets', ...payload() }); }}><Search size={14} className="mr-1" />{mount ? 'Find the mount seed' : 'Find the egg seed'}</Button>}
+                <span className="text-xs text-text-muted">{ready} complete {unit}{ready === 1 ? '' : 's'}</span>
+            </div>
+            {busy && typeof progress?.progress === 'number' && <div className="space-y-1"><div className="h-2 w-full overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-accent-primary transition-[width] duration-200" style={{ width: `${Math.min(100, progress.progress * 100).toFixed(1)}%` }} /></div><div className="text-[11px] text-text-muted">{progress.phase} · {(progress.progress * 100).toFixed(1)}% · {Math.round(progress.elapsed / 1000)} s</div></div>}
+            {status && <p role="status" className="text-xs text-text-secondary">{status}</p>}
+            {error && <p className="text-xs text-red-400">{error}</p>}
+        </Card>
+
+        {seed && timeline && <>
+            {mount ? <Card className="p-4"><span className="text-[11px] text-text-muted">Seed recovered. Next mount seed <code className="text-accent-primary">{timeline.nextSeed}</code></span></Card> : <Card className="p-4 space-y-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 className="font-semibold">Eggs waiting to hatch</h2><span className="text-[11px] text-text-muted">Next egg seed <code className="text-accent-primary">{timeline.nextSeed}</code></span></div>
+                {timeline.entered.filter((e: any) => !e.skip && !e.hatched).length === 0 ? <p className="text-sm text-text-muted">Mark an egg as "Not hatched" to see the pet inside.</p> :
+                    <div className="space-y-2">{timeline.entered.filter((e: any) => !e.skip && !e.hatched).map((e: any) => <div key={e.egg} className="flex flex-wrap items-center gap-3 rounded-lg bg-bg-input p-2">
+                        <span className="text-xs text-text-muted w-8">#{e.egg}</span><EggIcon rarity={rarityName(e.rarity)} size={32} ascensionLevel={Number(ascension) || 0} />
+                        <PetIcon rarity={e.rarity} id={e.id} /><div className="min-w-0"><div className="text-sm font-semibold">{petName(rarityName(e.rarity), e.id)}</div><div className="text-[11px] text-text-muted">{rarityName(e.rarity)} · base hatch {hours(hatchTime(e.rarity))}</div></div>
+                        <Stats stats={e.stats} />
+                    </div>)}</div>}
+            </Card>}
+            <Card className="p-4 space-y-3">
+                <h2 className="font-semibold">{mount ? 'Next mounts you summon' : 'Next eggs you summon'}</h2>
+                <p className="text-xs text-text-muted">In summon order from level {levelIndex + 1} with {Math.max(0, Math.floor(Number(summonProgress) || 0))} progress, summoning x{batchSize} at a time with a {(chance * 100).toFixed(2).replace(/\.?0+$/, '')}% extra chance. Free extras come right after the paid {unit}s of their summon. The level goes up as you summon, so later rows use the new chances. A different summon size or extra chance changes which {unit}s are free and every row after them.</p>
+                <div className="space-y-1">{timeline.future.map((f: any, i: number) => <div key={f.n}>
+                    {(i === 0 || timeline.future[i - 1].batch !== f.batch) && <div className="mt-2 mb-1 text-[10px] font-bold uppercase tracking-wider text-text-muted">Summon {f.batch} · level {f.level}</div>}
+                    <div className="flex flex-wrap items-center gap-3 rounded-lg bg-bg-input p-2">
+                        <span className="text-xs text-text-muted w-10">+{f.n}</span>
+                        <PetIcon rarity={f.rarity} id={f.id} size="w-8 h-8" />
+                        <div className="min-w-[9rem]"><div className="text-sm font-semibold">{petName(rarityName(f.rarity), f.id)}</div><div className="text-[11px] text-text-muted">{rarityName(f.rarity)}{f.free && <span className="text-accent-primary"> · free extra</span>}{!mount && ` · hatch ${hours(hatchTime(f.rarity))}`}</div></div>
+                        <Stats stats={f.stats} />
+                    </div>
+                </div>)}</div>
+            </Card>
+        </>}
+    </div>;
+}
