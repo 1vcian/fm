@@ -110,10 +110,23 @@ async function scanCounts(data) {
   }
   if (scanned % 2048 === 0) { if (performance.now() - last > 200) { postMessage(snapshot('goal-progress')); last = performance.now(); } await new Promise(r => setTimeout(r, 0)); }
  }
+ // Start from your gear (goal.owned: {type: {age, idx, name, stats}}): an item you wear is a candidate at forge 0 for
+ // its own pair. It counts when it fits like a forged one (full substat count, allowed substats, perfection, weapon
+ // kind) and its age is among the accepted ages. Keeping it costs no forge, so it wins over forged items of that pair.
+ const kept = {};
+ for (const t of types) {
+  const own = goal.owned?.[t]; if (!own) continue;
+  const age = Number(own.age), stats = (own.stats ?? []).map(x => ({ k: Number(x.k), percent: Math.abs(Number(x.percent)) }));
+  if (!(age >= minAge) || stats.length !== per || !stats.every(x => Number.isFinite(x.percent))) continue;
+  if (t === 5 && weapon !== 'any' && PRED_CONFIG.weapons[age + ':' + own.idx] !== (weapon === 'ranged')) continue;
+  if (!goalVariantFits(stats, { ...slotOf, type: t }, age)) continue;
+  const pair = stats.map(x => x.k).sort((a, b) => a - b).join(',');
+  kept[t] = best[t][pair] = { keep: true, roll: 0, forgesBefore: 0, age, type: t, certain: true, others: 0, variants: [{ idx: own.idx, name: own.name, stats }] };
+ }
  // Choose one pair per slot: counts met exactly; best = most certain, then highest ages (age priority), then fewest forges.
  const order = [...types].sort((a, b) => Object.keys(best[a]).length - Object.keys(best[b]).length);
  const left = { ...counts }, chosen = {}; let winner = null, steps = 0;
- const score = picks => { const list = Object.values(picks); return [list.filter(c => !c.certain).length, priority === 'age' ? list.reduce((n, c) => n + (topAge - c.age), 0) : 0, Math.max(...list.map(c => c.roll)), list.reduce((n, c) => n + c.roll, 0)]; };
+ const score = picks => { const list = Object.values(picks); return [list.filter(c => !c.certain).length, priority === 'age' ? list.reduce((n, c) => n + (c.keep ? 0 : topAge - c.age), 0) : 0, Math.max(...list.map(c => c.roll)), list.reduce((n, c) => n + c.roll, 0)]; };
  const less = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] < b[i]; return false; };
  (function dfs(i) {
   if (++steps > 2000000) return;
@@ -129,5 +142,5 @@ async function scanCounts(data) {
   }
  })(0);
  const slots = types.map(t => ({ type: t, weapon: t === 5 ? weapon : 'any', pick: winner?.picks[t] ?? null, byAge: {} }));
- return snapshot('goal-done', { slots, found: !!winner, options: Object.fromEntries(types.map(t => [t, Object.keys(best[t]).length])) });
+ return snapshot('goal-done', { slots, found: !!winner, owned: Object.keys(kept).map(Number), options: Object.fromEntries(types.map(t => [t, Object.keys(best[t]).length])) });
 }

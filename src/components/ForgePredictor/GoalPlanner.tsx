@@ -53,6 +53,8 @@ export function GoalPlanner({ config, ascension, version, forgeLevel, startSeed,
     const [span, setSpan] = useState(2);
     const [priority, setPriority] = useState<'age' | 'soonest'>('age');
     const [depth, setDepth] = useState(1000000);
+    // Start from your gear: the items you wear (profile) count as already reached when they fit the plan.
+    const [fromGear, setFromGear] = useState(false);
     const [busy, setBusy] = useState(false);
     const [result, setResult] = useState<any>(null);
     const [error, setError] = useState('');
@@ -88,12 +90,29 @@ export function GoalPlanner({ config, ascension, version, forgeLevel, startSeed,
     const meleeRanged = (k: number, chosen: number[]) => (k === 7 && chosen.includes(8)) || (k === 8 && chosen.includes(7));
     const usesWeapon = mode === 'build' ? slots.includes(5) : slot === 5;
 
+    // Your worn items by SLOTS index, as the worker reads them: age, idx, name and substats (value as shown, in %).
+    const owned = useMemo(() => {
+        const out: Record<number, any> = {};
+        SLOTS.forEach((_, t) => {
+            const it = profile.items[PROFILE_SLOT[t]]; if (!it) return;
+            const stats = (it.secondaryStats ?? []).map(x => ({ k: STAT_IDS.indexOf(x.statId), percent: Math.abs(Number(x.value)) })).filter(x => x.k >= 0);
+            out[t] = { age: it.age, idx: it.idx, name: config.names[`${it.age}:${t}:${it.idx}`] ?? SLOTS[t], stats };
+        });
+        return out;
+    }, [profile.items, config]);
+    // How many times each substat is on your active pets and mount (profile): shown next to the sliders, not counted.
+    const companions = useMemo(() => {
+        const n: Record<number, number> = {};
+        for (const unit of [...(profile.pets?.active ?? []), profile.mount?.active].filter(Boolean)) for (const x of unit!.secondaryStats ?? []) { const k = STAT_IDS.indexOf(x.statId); if (k >= 0) n[k] = (n[k] ?? 0) + 1; }
+        return n;
+    }, [profile.pets, profile.mount]);
+
     const goal = useMemo(() => {
         const base = { ageSpan: span, priority, limit: depth, perSlot: 3 };
         const weaponFor = (t: number) => t === 5 ? weapon : 'any';
-        if (mode === 'build') return { ...base, counts, weapon, perfection, perfectionBy: perfBy, slots: slots.map(t => ({ type: t })) };
+        if (mode === 'build') return { ...base, counts, weapon, perfection, perfectionBy: perfBy, slots: slots.map(t => ({ type: t })), ...(fromGear ? { owned } : {}) };
         return { ...base, slots: [{ type: slot, weapon: weaponFor(slot), allowed: itemStats, required: itemStats, perfection, perfectionBy: perfBy }] };
-    }, [mode, slots, slot, counts, itemStats, weapon, perfection, perfBy, span, priority, depth]);
+    }, [mode, slots, slot, counts, itemStats, weapon, perfection, perfBy, span, priority, depth, fromGear, owned]);
 
     // "Aim for" target: its item-rollable substats with their counts (at most one per item) and perfection (at most 99%).
     function importAim() {
@@ -138,7 +157,8 @@ export function GoalPlanner({ config, ascension, version, forgeLevel, startSeed,
     useEffect(() => { planned.current = Boolean(result) || busy; }, [result, busy]);
     useEffect(() => { if (!planned.current || problem) return; const t = setTimeout(search, 300); return () => clearTimeout(t); }, [job]);
 
-    const steps = (result?.slots ?? []).filter((s: any) => s.pick).sort((a: any, b: any) => a.pick.roll - b.pick.roll);
+    const reached = (result?.slots ?? []).filter((s: any) => s.pick).sort((a: any, b: any) => a.pick.roll - b.pick.roll);
+    const kept = reached.filter((s: any) => s.pick.keep), steps = reached.filter((s: any) => !s.pick.keep);
     const missing = (result?.slots ?? []).filter((s: any) => !s.pick);
     const last = steps.length ? steps[steps.length - 1].pick.roll : 0;
 
@@ -200,6 +220,13 @@ export function GoalPlanner({ config, ascension, version, forgeLevel, startSeed,
                         </div>
                     )}
 
+                    {mode === 'build' && (
+                        <label className="flex items-start gap-2 text-sm cursor-pointer">
+                            <input type="checkbox" checked={fromGear} onChange={e => { setFromGear(e.target.checked); setResult(null); }} className="mt-1" />
+                            <span><span className="font-semibold">Start from my current gear</span><span className="block text-[11px] text-text-muted">The items you wear (your profile) stay when they fit the plan: their substats, the perfection and the accepted ages. Only the other slots are forged. {Object.keys(owned).length} of 8 slots have an item.</span></span>
+                        </label>
+                    )}
+
                     {mode === 'build' ? (
                         <div className="space-y-2">
                             <div className="flex items-baseline justify-between gap-2">
@@ -216,6 +243,7 @@ export function GoalPlanner({ config, ascension, version, forgeLevel, startSeed,
                                             <input type="range" min={0} max={slots.length} step={1} value={n} onChange={e => setCount(k, Number(e.target.value))}
                                                 className="flex-1 min-w-0 accent-amber-500" aria-label={`${statName(k)} items`} />
                                             <span className="w-14 text-right font-semibold">{n} / {slots.length}</span>
+                                            {companions[k] ? <span className="text-[10px] text-text-muted w-20 hidden sm:inline" title="On your active pets and mount (profile). Not counted in the plan.">+{companions[k]} on pets/mount</span> : null}
                                             {aim?.rolls[k] != null && <span className="text-[10px] text-text-muted w-16 hidden sm:inline">{aim.rolls[k]}x in "Aim"</span>}
                                         </div>
                                     );
@@ -288,13 +316,20 @@ export function GoalPlanner({ config, ascension, version, forgeLevel, startSeed,
 
                     {!busy && (
                         <div className={cn('rounded-xl border p-3 text-sm', missing.length ? 'border-amber-500/40 bg-amber-500/5' : 'border-green-500/40 bg-green-500/5')}>
-                            {steps.length > 0 && <div className="flex flex-wrap items-center justify-between gap-2"><span><span className="font-semibold">{steps.length === 1 ? 'Reached' : `${steps.length} of ${result.slots.length} slots reached`}</span> in {last.toLocaleString()} {last === 1 ? 'forge' : 'forges'} from now.</span>
+                            {result.found && steps.length === 0 && kept.length > 0 && <div><span className="font-semibold">Your current gear already fits.</span> No forges needed.</div>}
+                            {steps.length > 0 && <div className="flex flex-wrap items-center justify-between gap-2"><span><span className="font-semibold">{reached.length === 1 ? 'Reached' : `${reached.length} of ${result.slots.length} slots reached`}</span> in {last.toLocaleString()} {last === 1 ? 'forge' : 'forges'} from now{kept.length > 0 && `, keeping ${kept.length} of your ${kept.length === 1 ? 'item' : 'items'}`}.</span>
                                 <Button size="sm" variant="secondary" onClick={compareWithMine} title="Opens Compare Build on your profile: your gear against these items (each keeps the level and skin of the item you wear now)"><GitCompare size={14} className="mr-1" />Compare with my build</Button></div>}
                             {result.mode === 'counts' && !result.found && <div className="text-amber-300">No way to place exactly these counts with the items found in {result.scanned.toLocaleString()} forges. Lower the perfection, accept more ages, change the counts or search further.</div>}{result.mode !== 'counts' && missing.length > 0 && <div className="text-amber-300">Not found within {result.scanned.toLocaleString()} forges: {missing.map((s: any) => SLOTS[s.type]).join(', ')}. Lower the perfection, accept more ages or substats, or search further.</div>}
                         </div>
                     )}
 
 
+                    {kept.length > 0 && (
+                        <div className="space-y-2">
+                            <div className={label}>Keep what you wear ({kept.length})</div>
+                            {kept.map((s: any) => <div key={s.type} className="rounded-xl border border-green-500/30 bg-green-500/5 p-3">{matchCard(s.pick, true)}</div>)}
+                        </div>
+                    )}
                     {steps.length > 0 && (
                         <ol className="space-y-2">
                             {steps.map((s: any, i: number) => {
