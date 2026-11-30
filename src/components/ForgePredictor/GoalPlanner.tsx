@@ -10,6 +10,9 @@ import { SLOTS, STAT_IDS, gamePercent, statCount, statName } from './model';
 import { loadAimTarget } from '../../utils/substatStatus';
 import { cn, getAgeBgStyle, getAgeIconStyle } from '../../lib/utils';
 import { resolveTextureVersion } from '../../utils/ascensionUtils';
+import { applyTreeMode, useStatLibraries } from '../../hooks/useGlobalStats';
+import { useTreeMode } from '../../context/TreeModeContext';
+import { StatEngine } from '../../utils/statEngine';
 
 const newWorker = () => new Worker(`${import.meta.env.BASE_URL}forge-seed-lab/predictor-worker.js`);
 const chip = 'rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors';
@@ -21,6 +24,24 @@ const DEPTHS = [200000, 1000000, 5000000];
 /** SLOTS index as the profile's item key. */
 const PROFILE_SLOT: (keyof UserProfile['items'])[] = ['Helmet', 'Body', 'Gloves', 'Necklace', 'Ring', 'Weapon', 'Shoe', 'Belt'];
 type Weapon = 'any' | 'ranged' | 'melee';
+type Metric = 'dps' | 'all';
+/** The numbers "Improve my gear" compares, from the profile's stat engine (as the Real-Time Metrics card). */
+type Scores = { dps: number; hp: number; heal: number; power: number };
+const METRICS: { id: Metric; name: string; hint: string }[] = [
+    { id: 'dps', name: 'DPS', hint: 'Real-time total DPS goes up.' },
+    { id: 'all', name: 'Everything', hint: 'DPS, health and healing per second: none goes down and at least one goes up.' },
+];
+const rel = (a: number, b: number) => b > 0 ? a / b - 1 : a > 0 ? 1 : 0;
+/** How much better `c` is than `base` for the metric, or null when it is not better. */
+function gain(c: Scores, base: Scores, metric: Metric): number | null {
+    const eps = 1e-9;
+    if (metric === 'dps') return c.dps > base.dps * (1 + eps) ? rel(c.dps, base.dps) : null;
+    // None of the three goes down, at least one goes up. The gain adds the relative DPS, health and healing gains;
+    // healing from none to some counts as a tiny gain (a ratio to zero is not a size).
+    const parts = [rel(c.dps, base.dps), rel(c.hp, base.hp), base.heal > 0 ? rel(c.heal, base.heal) : c.heal > 0 ? 1e-6 : 0];
+    if (c.dps < base.dps * (1 - eps) || c.hp < base.hp * (1 - eps) || c.heal < base.heal * (1 - eps) || !parts.some(x => x > eps)) return null;
+    return parts.reduce((n, x) => n + Math.max(0, x), 0);
+}
 
 interface Props {
     config: any;
@@ -38,7 +59,11 @@ function Choice<T extends string | number>({ value, options, onChange }: { value
 
 export function GoalPlanner({ config, ascension, version, forgeLevel, startSeed, job, artwork }: Props) {
     const texture = resolveTextureVersion(version === 'legacy211' ? '2026_10_27_09_45' : version);
-    const [mode, setMode] = useState<'build' | 'item'>('build');
+    const [mode, setMode] = useState<'build' | 'item' | 'improve'>('build');
+    const [metric, setMetric] = useState<Metric>('dps');
+    // Improve my gear: per slot, the forges that beat the worn item, each better than the earlier ones.
+    const [improve, setImprove] = useState<{ done: number; total: number; base: Scores | null; slots: Record<number, any[]> } | null>(null);
+    const evalRun = useRef(0);
     const [slots, setSlots] = useState<number[]>([0, 1, 2, 3, 4, 5, 6, 7]);
     const [slot, setSlot] = useState(5);
     // Full build: how many items carry each substat (one per item at most; every item has perItem substats).
@@ -66,9 +91,9 @@ export function GoalPlanner({ config, ascension, version, forgeLevel, startSeed,
 
     // Compare Build: your current gear on one side, the found items on the Test side. A found item keeps the level and
     // skin of the item you wear in that slot (the forged level is not part of the plan).
-    function compareWithMine() {
+    function compareWithMine(list: { type: number; pick: any }[] = steps) {
         enterCompareMode();
-        for (const st of steps) {
+        for (const st of list) {
             const key = PROFILE_SLOT[st.type], worn = profile.items[key], v = st.pick.variants[0];
             const item: ItemSlot = { age: st.pick.age, idx: v.idx, level: worn?.level ?? 1, rarity: worn?.rarity ?? 'Common',
                 secondaryStats: v.stats.map((x: any) => ({ statId: STAT_IDS[x.k], value: Number(gamePercent(x.percent)) })), ...(worn?.skin ? { skin: worn.skin } : {}) };
@@ -88,7 +113,7 @@ export function GoalPlanner({ config, ascension, version, forgeLevel, startSeed,
 
     const toggle = (list: number[], k: number, set: (v: number[]) => void, max = Infinity) => set(list.includes(k) ? list.filter(x => x !== k) : list.length >= max ? list : [...list, k]);
     const meleeRanged = (k: number, chosen: number[]) => (k === 7 && chosen.includes(8)) || (k === 8 && chosen.includes(7));
-    const usesWeapon = mode === 'build' ? slots.includes(5) : slot === 5;
+    const usesWeapon = mode === 'build' ? slots.includes(5) : mode === 'item' && slot === 5;
 
     // Your worn items by SLOTS index, as the worker reads them: age, idx, name and substats (value as shown, in %).
     const owned = useMemo(() => {
@@ -132,12 +157,46 @@ export function GoalPlanner({ config, ascension, version, forgeLevel, startSeed,
     const setCount = (k: number, n: number) => { const room = capacity - (placed - (counts[k] ?? 0)); setCounts({ ...counts, [k]: Math.max(0, Math.min(n, slots.length, room)) }); };
 
     const problem = !startSeed ? 'Recover your seed first (Recover seed tab).'
-        : mode === 'build' && !slots.length ? 'Choose at least one slot.'
+        : mode !== 'item' && !slots.length ? 'Choose at least one slot.'
         : mode === 'build' && placed !== capacity ? `Place ${capacity} substats (${perItem} per item): ${placed < capacity ? `${capacity - placed} left` : `${placed - capacity} too many`}.`
         : mode === 'item' && itemStats.length !== perItem ? `Choose the ${perItem} substats you want on the item.`
         : '';
 
-    function stop() { worker.current?.terminate(); worker.current = null; setBusy(false); }
+    function stop() { worker.current?.terminate(); worker.current = null; evalRun.current++; setBusy(false); }
+    // Score the candidates with the stat engine: the worn item of the slot swapped for the forged one (keeping its
+    // level, rarity and skin, as Compare with my build does). With several possible items (hidden rotation) a forge
+    // counts with its worst one, so a listed gain holds whichever item the game gives.
+    const { treeMode } = useTreeMode();
+    const { libs } = useStatLibraries();
+    function forgedItem(t: number, age: number, v: any): ItemSlot {
+        const worn = profile.items[PROFILE_SLOT[t]];
+        return { age, idx: v.idx, level: worn?.level ?? 1, rarity: worn?.rarity ?? 'Common', secondaryStats: v.stats.map((x: any) => ({ statId: STAT_IDS[x.k], value: Number(gamePercent(x.percent)) })), ...(worn?.skin ? { skin: worn.skin } : {}) };
+    }
+    function evaluate(candidates: any[], chosenMetric: Metric) {
+        const run = ++evalRun.current, base = applyTreeMode(profile, treeMode, libs);
+        const score = (p: UserProfile): Scores => { const st: any = new StatEngine(p, libs).calculate(); return { dps: st.realTotalDps, hp: st.totalHealth, heal: st.realTotalHps, power: st.power }; };
+        const baseScores = score(base), found: Record<number, any[]> = {};
+        let i = 0;
+        setImprove({ done: 0, total: candidates.length, base: baseScores, slots: {} });
+        const step = () => {
+            if (evalRun.current !== run) return;
+            const end = Math.min(i + 40, candidates.length);
+            for (; i < end; i++) {
+                const c = candidates[i], key = PROFILE_SLOT[c.type];
+                const all = c.variants.map((v: any) => score({ ...base, items: { ...base.items, [key]: forgedItem(c.type, c.age, v) } }));
+                const worst: Scores = { dps: Math.min(...all.map((x: Scores) => x.dps)), hp: Math.min(...all.map((x: Scores) => x.hp)), heal: Math.min(...all.map((x: Scores) => x.heal)), power: Math.min(...all.map((x: Scores) => x.power)) };
+                const g = gain(worst, baseScores, chosenMetric);
+                if (g == null) continue;
+                // Candidates come in forge order: keep one only when it beats every earlier one of its slot.
+                const list = found[c.type] ??= [];
+                if (list.length && g <= list[list.length - 1].gain) continue;
+                list.push({ ...c, certain: true, others: 0, gain: g, scores: worst });
+            }
+            setImprove({ done: i, total: candidates.length, base: baseScores, slots: { ...found } });
+            if (i < candidates.length) setTimeout(step, 0); else setBusy(false);
+        };
+        setTimeout(step, 0);
+    }
     function search() {
         if (problem) return;
         stop(); setError(''); setResult(null); setBusy(true);
@@ -147,9 +206,12 @@ export function GoalPlanner({ config, ascension, version, forgeLevel, startSeed,
             if (r.kind === 'error') { setError(r.message); stop(); return; }
             if (r.kind === 'goal-progress' || r.kind === 'goal-done') setResult(r);
             if (r.kind === 'goal-done') stop();
+            if (r.kind === 'improve-done') { setResult(r); worker.current?.terminate(); worker.current = null; evaluate(r.candidates, metric); }
         };
         w.onerror = e => { setError(e.message || 'Worker failed.'); stop(); };
-        w.postMessage({ kind: 'goal', startSeed, job, goal, modelData: config });
+        setImprove(null);
+        if (mode === 'improve') w.postMessage({ kind: 'improve', startSeed, job, goal: { slots, ageSpan: span, limit: depth }, modelData: config });
+        else w.postMessage({ kind: 'goal', startSeed, job, goal, modelData: config });
     }
 
     // A plan already on screen follows the forecast forge level: moving the level slider replans it.
@@ -157,6 +219,30 @@ export function GoalPlanner({ config, ascension, version, forgeLevel, startSeed,
     useEffect(() => { planned.current = Boolean(result) || busy; }, [result, busy]);
     useEffect(() => { if (!planned.current || problem) return; const t = setTimeout(search, 300); return () => clearTimeout(t); }, [job]);
 
+    const fmtGain = (g: number) => `+${(g * 100).toFixed(g < 0.001 ? 3 : 2)}%`;
+    const delta = (a: number, b: number) => { if (!(b > 0)) return a > 0 ? `from 0 to ${Math.round(a).toLocaleString()}` : 'none'; const r = rel(a, b) * 100; return `${r >= 0 ? '+' : ''}${r.toFixed(Math.abs(r) < 0.1 ? 3 : 2)}%`; };
+    function improveView() {
+        const imp = improve!, base = imp.base!, bestPicks = slots.filter(t => imp.slots[t]?.length).map(t => ({ type: t, pick: imp.slots[t][imp.slots[t].length - 1] }));
+        const evaluating = imp.done < imp.total;
+        return <div className="space-y-3">
+            <div className="text-[11px] text-text-muted">{evaluating ? `Scoring ${imp.done.toLocaleString()} of ${imp.total.toLocaleString()} candidate forges with the stat engine` : `${imp.total.toLocaleString()} candidate forges scored`}. Now: {Math.round(base.dps).toLocaleString()} DPS, {Math.round(base.hp).toLocaleString()} health, {Math.round(base.heal).toLocaleString()} healing per second.</div>
+            {!evaluating && <div className={cn('rounded-xl border p-3 text-sm flex flex-wrap items-center justify-between gap-2', bestPicks.length ? 'border-green-500/40 bg-green-500/5' : 'border-amber-500/40 bg-amber-500/5')}>
+                <span>{bestPicks.length ? <><span className="font-semibold">{bestPicks.length} of {slots.length} slots</span> can get better within {result.scanned.toLocaleString()} forges.</> : `Nothing beats your gear within ${result.scanned.toLocaleString()} forges. Accept more ages or search further.`}</span>
+                {bestPicks.length > 0 && <Button size="sm" variant="secondary" onClick={() => compareWithMine(bestPicks)} title="Opens Compare Build: your gear against the best forge of every slot"><GitCompare size={14} className="mr-1" />Compare the best with my build</Button>}
+            </div>}
+            {slots.map(t => {
+                const list = imp.slots[t] ?? [], worn = profile.items[PROFILE_SLOT[t]];
+                return <div key={t} className="rounded-xl border border-border bg-bg-input p-3 space-y-2">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2"><span className="font-semibold">{SLOTS[t]}</span><span className="text-[11px] text-text-muted">{worn ? `Now: ${config.names[`${worn.age}:${t}:${worn.idx}`] ?? SLOTS[t]} · ${worn.secondaryStats.map(x => `${statName(STAT_IDS.indexOf(x.statId))} ${x.value}%`).join(', ') || 'no substats'}` : 'Nothing worn'}</span></div>
+                    {!list.length ? <p className="text-xs text-text-muted">{evaluating ? 'Scoring…' : 'No better item found.'}</p> : <ol className="space-y-2">{list.map((m: any) => <li key={m.roll} className="rounded-lg border border-border p-2 space-y-1">
+                        <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs"><span className="font-semibold text-accent-primary">Forge #{m.roll.toLocaleString()} · {fmtGain(m.gain)}{metric === 'all' ? ' combined' : ' DPS'}</span><span className="text-text-muted">DPS {delta(m.scores.dps, base.dps)} · health {delta(m.scores.hp, base.hp)} · healing {delta(m.scores.heal, base.heal)}</span></div>
+                        {matchCard(m, true)}
+                    </li>)}</ol>}
+                    {list.length > 1 && <p className="text-[11px] text-text-muted">Each forge listed is better than the ones before it: take the first for a quick gain, a later one for a bigger one.</p>}
+                </div>;
+            })}
+        </div>;
+    }
     const reached = (result?.slots ?? []).filter((s: any) => s.pick).sort((a: any, b: any) => a.pick.roll - b.pick.roll);
     const kept = reached.filter((s: any) => s.pick.keep), steps = reached.filter((s: any) => !s.pick.keep);
     const missing = (result?.slots ?? []).filter((s: any) => !s.pick);
@@ -188,13 +274,13 @@ export function GoalPlanner({ config, ascension, version, forgeLevel, startSeed,
                 <h2 className="text-lg font-semibold flex items-center gap-2"><Target size={18} className="text-accent-primary" />Plan your gear</h2>
                 <div className="flex flex-wrap items-center gap-2">
                     {saved && <Button variant="secondary" size="sm" onClick={importAim} title="Use the build you picked with Aim for (Preset Builds or your profile), then change anything here"><Download size={14} className="mr-1" />Import "{saved.name}"</Button>}
-                    <Choice value={mode} onChange={v => { setMode(v); setResult(null); }} options={[{ id: 'build', name: 'Full build' }, { id: 'item', name: 'One item' }]} />
+                    <Choice value={mode} onChange={v => { setMode(v); setResult(null); }} options={[{ id: 'build', name: 'Full build' }, { id: 'item', name: 'One item' }, { id: 'improve', name: 'Improve my gear' }]} />
                 </div>
             </div>
 
             <div className="grid lg:grid-cols-2 gap-5">
                 <div className="space-y-4">
-                    {mode === 'build' ? (
+                    {mode !== 'item' ? (
                         <div className="space-y-2">
                             <div className={label}>Slots</div>
                             <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5">
@@ -227,7 +313,13 @@ export function GoalPlanner({ config, ascension, version, forgeLevel, startSeed,
                         </label>
                     )}
 
-                    {mode === 'build' ? (
+                    {mode === 'improve' ? (
+                        <div className="space-y-2">
+                            <div className={label}>Better means</div>
+                            <Choice<Metric> value={metric} onChange={m => { setMetric(m); setResult(null); setImprove(null); }} options={METRICS.map(m => ({ id: m.id, name: m.name }))} />
+                            <p className="text-[11px] text-text-muted">{METRICS.find(m => m.id === metric)!.hint} Calculated like your profile stats (same tree setting), swapping one item at a time: the forged item keeps the level, rarity and skin of the one you wear. Gains of different slots add up only roughly.</p>
+                        </div>
+                    ) : mode === 'build' ? (
                         <div className="space-y-2">
                             <div className="flex items-baseline justify-between gap-2">
                                 <div className={label}>Substats in the build</div>
@@ -273,11 +365,11 @@ export function GoalPlanner({ config, ascension, version, forgeLevel, startSeed,
                 </div>
 
                 <div className="space-y-4">
-                    <div className="space-y-2">
+                    {mode !== 'improve' && <div className="space-y-2">
                         <div className="flex items-baseline justify-between"><span className={label}>Minimum perfection</span><span className="text-sm font-semibold text-accent-primary">{perfection}%</span></div>
                         <input type="range" min={0} max={99} value={perfection} onChange={e => { setPerfection(Number(e.target.value)); setPerfBy({}); }} className="w-full accent-amber-500" aria-label="Minimum perfection" />
                         <p className="text-[11px] text-text-muted">Every substat must reach this share of its maximum, as the profile counts perfection.</p>
-                    </div>
+                    </div>}
 
                     <div className="space-y-2">
                         <div className={label}>Ages</div>
@@ -287,11 +379,11 @@ export function GoalPlanner({ config, ascension, version, forgeLevel, startSeed,
                         </div>
                     </div>
 
-                    <div className="space-y-2">
+                    {mode !== 'improve' && <div className="space-y-2">
                         <div className={label}>Priority</div>
                         <Choice value={priority} onChange={setPriority} options={[{ id: 'age', name: 'Highest age first' }, { id: 'soonest', name: 'Soonest' }]} />
                         <p className="text-[11px] text-text-muted">{priority === 'age' ? 'Each slot takes the highest accepted age found within the search, then the earliest forge of that age.' : 'Each slot takes the earliest forge that fits, in any accepted age.'}</p>
-                    </div>
+                    </div>}
 
                     <div className="space-y-2">
                         <div className={label}>Search up to</div>
@@ -314,11 +406,12 @@ export function GoalPlanner({ config, ascension, version, forgeLevel, startSeed,
                         <div className="flex justify-between text-[11px] text-text-muted"><span>{busy ? 'Searching' : 'Done'} · {result.scanned.toLocaleString()} future forges checked</span><span>{Math.round(result.elapsed / 1000)} s</span></div>
                     </div>
 
-                    {!busy && (
+                    {result.mode === 'improve' && improve && improveView()}
+                    {!busy && result.mode !== 'improve' && (
                         <div className={cn('rounded-xl border p-3 text-sm', missing.length ? 'border-amber-500/40 bg-amber-500/5' : 'border-green-500/40 bg-green-500/5')}>
                             {result.found && steps.length === 0 && kept.length > 0 && <div><span className="font-semibold">Your current gear already fits.</span> No forges needed.</div>}
                             {steps.length > 0 && <div className="flex flex-wrap items-center justify-between gap-2"><span><span className="font-semibold">{reached.length === 1 ? 'Reached' : `${reached.length} of ${result.slots.length} slots reached`}</span> in {last.toLocaleString()} {last === 1 ? 'forge' : 'forges'} from now{kept.length > 0 && `, keeping ${kept.length} of your ${kept.length === 1 ? 'item' : 'items'}`}.</span>
-                                <Button size="sm" variant="secondary" onClick={compareWithMine} title="Opens Compare Build on your profile: your gear against these items (each keeps the level and skin of the item you wear now)"><GitCompare size={14} className="mr-1" />Compare with my build</Button></div>}
+                                <Button size="sm" variant="secondary" onClick={() => compareWithMine()} title="Opens Compare Build on your profile: your gear against these items (each keeps the level and skin of the item you wear now)"><GitCompare size={14} className="mr-1" />Compare with my build</Button></div>}
                             {result.mode === 'counts' && !result.found && <div className="text-amber-300">No way to place exactly these counts with the items found in {result.scanned.toLocaleString()} forges. Lower the perfection, accept more ages, change the counts or search further.</div>}{result.mode !== 'counts' && missing.length > 0 && <div className="text-amber-300">Not found within {result.scanned.toLocaleString()} forges: {missing.map((s: any) => SLOTS[s.type]).join(', ')}. Lower the perfection, accept more ages or substats, or search further.</div>}
                         </div>
                     )}

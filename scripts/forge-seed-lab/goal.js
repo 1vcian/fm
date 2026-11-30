@@ -144,3 +144,31 @@ async function scanCounts(data) {
  const slots = types.map(t => ({ type: t, weapon: t === 5 ? weapon : 'any', pick: winner?.picks[t] ?? null, byAge: {} }));
  return snapshot('goal-done', { slots, found: !!winner, owned: Object.keys(kept).map(Number), options: Object.fromEntries(types.map(t => [t, Object.keys(best[t]).length])) });
 }
+
+/**
+ * Improve your gear: for each wanted slot, the future forges that could beat the item you wear. A forge stays a
+ * candidate unless an earlier kept forge of the same slot, age and item (idx: base stats are not assumed equal across
+ * items) has the same substats, each at least as high (that earlier one is as good and comes sooner). The page scores the candidates with the stat engine.
+ * data.goal = { slots: [type], ageSpan, limit }
+ */
+async function scanImprove(data) {
+ const goal = data.goal, started = performance.now();
+ const types = new Set((goal.slots ?? []).map(t => integer(Number(t), 0, 7, 'Slot')));
+ if (!types.size) throw Error('Choose at least one slot.');
+ const limit = integer(Number(goal.limit ?? 1000000), 1, 10000000, 'Forges to search');
+ const span = integer(Number(goal.ageSpan ?? 0), 0, AGES.length, 'Ages'), topAge = goalTopAge(data.job), minAge = span ? Math.max(0, topAge - span + 1) : 0;
+ const kept = {}, candidates = [], seq = futureSequence(data.startSeed, data.job, limit);
+ const keyOf = stats => stats.map(s => s.k).sort((a, b) => a - b).join(',');
+ const dominated = (t, age, v) => (kept[t + ':' + age + ':' + v.idx + ':' + keyOf(v.stats)] ?? []).some(o => v.stats.every(s => o.some(x => x.k === s.k && x.percent >= s.percent - 1e-9)));
+ let scanned = 0, last = started;
+ const snapshot = (kind, extra = {}) => ({ kind, mode: 'improve', scanned, limit, topAge, minAge, elapsed: performance.now() - started, currentSeed: seq.currentSeed, ...extra });
+ while (scanned < limit) {
+  const row = seq.next(); if (!row) break; scanned++;
+  if (row.age < minAge || !types.has(row.type) || !row.variants.length) continue;
+  if (row.variants.every(v => dominated(row.type, row.age, v))) continue;
+  for (const v of row.variants) { const key = row.type + ':' + row.age + ':' + v.idx + ':' + keyOf(v.stats); (kept[key] ??= []).push(v.stats); }
+  candidates.push({ roll: row.roll, age: row.age, type: row.type, variants: row.variants });
+  if (scanned % 2048 === 0) { if (performance.now() - last > 200) { postMessage(snapshot('goal-progress', { found: candidates.length })); last = performance.now(); } await new Promise(r => setTimeout(r, 0)); }
+ }
+ return snapshot('improve-done', { candidates });
+}

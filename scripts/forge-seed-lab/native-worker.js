@@ -28,6 +28,7 @@ return
  if(data.kind==='project'){applyModel(data.job.model);postMessage({kind:'projected',futureLevel:data.job.futureLevel,next:nextRoll(data.startSeed,data.job)});return;}
  if(data.kind==='pets'){applyModel(data.model);postMessage(await recoverPets(data,m=>postMessage(m)));return;}
  if(data.kind==='pets-forecast'){applyModel(data.model);postMessage(petForecast(data));return;}
+ if(data.kind==='improve'){applyModel(data.job.model);postMessage(await scanImprove(data));return;}
  if(data.kind==='goal'){applyModel(data.job.model);postMessage(await (data.goal?.counts?scanCounts(data):scanGoal(data)));return;}
  const input=nativeInput(data.input),job=makeJob({model:input.model,level:input.forgeLevel,observations:input.observations,method:input.method});
  postMessage({kind:'ready',job});

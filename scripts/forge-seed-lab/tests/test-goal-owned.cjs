@@ -1,7 +1,7 @@
 // Plan from your gear: worn items that fit are kept at forge 0; only the other slots are forged.
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const source=['engine.js','lab-core.js','worker.js','target-core.js','scan-worker.js','goal.js'].map(n=>fs.readFileSync(__dirname+'/../'+n,'utf8')).join('\n');
-const context=vm.createContext({structuredClone,performance,setTimeout,postMessage(){}});vm.runInContext(source+'\nglobalThis.api={makeJob,futureSequence,scanCounts};',context);const a=context.api;
+const context=vm.createContext({structuredClone,performance,setTimeout,postMessage(){}});vm.runInContext(source+'\nglobalThis.api={makeJob,futureSequence,scanCounts,scanImprove};',context);const a=context.api;
 const fixture=JSON.parse(fs.readFileSync(__dirname+'/../example.json')),job=a.makeJob({level:fixture.forgeLevel,observations:fixture.observations}),seed='42';
 (async()=>{
  // Two future forges of different slots with two substats each: the plan is their four substats.
@@ -18,5 +18,10 @@ const fixture=JSON.parse(fs.readFileSync(__dirname+'/../example.json')),job=a.ma
  // A worn item below the perfection does not count.
  const weak={...own(picked[types[0]])};weak.stats=weak.stats.map(s=>({...s,percent:0.0001}));
  const low=await a.scanCounts({startSeed:seed,job,goal:{...goal,perfection:1,owned:{[types[0]]:weak}}});assert.equal(JSON.stringify(low.owned),'[]');
- console.log('PASS: worn items kept at forge 0 when they fit, the rest forged, nothing to forge when all fit, weak items not kept');
+ // Improve: candidates in forge order; a forge is dropped only when an earlier kept one of the same slot, age and item
+ // has the same substats each at least as high. Checked against every forge of the window.
+ const imp=await a.scanImprove({startSeed:seed,job,goal:{slots:[0,5],ageSpan:0,limit:20000}});const rolls=imp.candidates.map(c=>c.roll);assert.deepEqual([...rolls],[...rolls].sort((x,y)=>x-y));
+ const kept=new Set(rolls),seen=[],every=a.futureSequence(seed,job,20000);const key=(t,age,v)=>t+':'+age+':'+v.idx+':'+v.stats.map(s=>s.k).sort((x,y)=>x-y).join(',');
+ for(let r;(r=every.next());){if(![0,5].includes(r.type))continue;const dom=r.variants.every(v=>seen.some(o=>o.key===key(r.type,r.age,v)&&v.stats.every(s=>o.stats.some(x=>x.k===s.k&&x.percent>=s.percent-1e-9))));assert.equal(kept.has(r.roll),!dom,'forge '+r.roll);if(!dom)for(const v of r.variants)seen.push({key:key(r.type,r.age,v),stats:v.stats});}
+ console.log('PASS: worn items kept at forge 0 when they fit, the rest forged, nothing to forge when all fit, weak items not kept; improve candidates pruned only when dominated');
 })().catch(e=>{console.error(e);process.exitCode=1;});
