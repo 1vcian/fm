@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Plus, Trash2, Search, StopCircle, X } from 'lucide-react';
+import { Plus, Trash2, Search, StopCircle, X, Download } from 'lucide-react';
 import { SandboxPanel } from '../UI/SandboxPanel';
 import { useTreeModifiers } from '../../hooks/useCalculatedStats';
 import { useTreeLimits } from '../../hooks/useTreeLimits';
@@ -23,7 +23,9 @@ import { Select } from './RollEditor';
  */
 type Status = 'hatched' | 'egg' | 'free' | 'skip';
 type PetEgg = { rarity: number; status: Status; id: number | ''; stats: { k: string; percent: string }[] };
-type Saved = { eggs: PetEgg[]; level: string; ascension: string; seed?: string; progress?: string; batch?: string };
+/** Forecast length cap: every row is built in the worker and kept in memory for the CSV. */
+const AHEAD_MAX = 100000;
+type Saved = { eggs: PetEgg[]; level: string; ascension: string; seed?: string; progress?: string; batch?: string; ahead?: string };
 const chip = 'rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors';
 const PERCENT = /^\d+(?:[.,]\d{1,4})?$/;
 const blank = (rarity = 0): PetEgg => ({ rarity, status: 'hatched', id: '', stats: [] });
@@ -53,6 +55,8 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
     const [seed, setSeed] = useState(saved?.seed ?? '');
     const [summonProgress, setSummonProgress] = useState(saved?.progress ?? String((mount ? profile.misc.mountCalculatorProgress : profile.misc.eggSummonProgress) || 0));
     const [batch, setBatch] = useState(saved?.batch ?? '');
+    // How many summoned units to forecast: the first 100 are listed, every one goes to the CSV.
+    const [ahead, setAhead] = useState(saved?.ahead ?? '100'), aheadCount = Math.min(AHEAD_MAX, Math.max(1, Math.floor(Number(ahead) || 0) || 1));
     // Extra (free) unit chance: the FreebieChance the summon rolls, from the trees as the summon calculators read it, or the sandbox.
     const treeModifiers = useTreeModifiers(), treeLimits = useTreeLimits(), chanceNode = mount ? 'ExtraMountChance' : 'ExtraEggChance';
     const profileChance = treeModifiers[chanceNode] || 0, [sandboxChance, setSandboxChance] = useState<number | null>(null), chance = sandboxChance ?? profileChance;
@@ -60,7 +64,7 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
     const [timeline, setTimeline] = useState<any>(null);
     const worker = useRef<Worker | null>(null);
     useEffect(() => () => worker.current?.terminate(), []);
-    useEffect(() => store(STORAGE, { eggs, level, ascension, seed, progress: summonProgress, batch }), [STORAGE, eggs, level, ascension, seed, summonProgress, batch]);
+    useEffect(() => store(STORAGE, { eggs, level, ascension, seed, progress: summonProgress, batch, ahead }), [STORAGE, eggs, level, ascension, seed, summonProgress, batch, ahead]);
 
     // Rarities in PetLibrary order; pets of each rarity in config order (the Choice list of the hatch).
     const cfg = useMemo(() => {
@@ -99,9 +103,17 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
     const complete = (e: PetEgg) => shown(e) && e.stats.filter(s => s.k !== '' && /^\d+(?:[.,]\d{1,4})?$/.test(s.percent.trim())).length === statCount(e.rarity);
     const ready = eggs.filter(complete).length;
     const payload = () => ({
-        pets: cfg, level: levelIndex, progress: Math.max(0, Math.floor(Number(summonProgress) || 0)), chance, batch: batchSize, ahead: 100, model: { version: model.version, ascension: 0 }, modelData: model,
+        pets: cfg, level: levelIndex, progress: Math.max(0, Math.floor(Number(summonProgress) || 0)), chance, batch: batchSize, ahead: aheadCount, model: { version: model.version, ascension: 0 }, modelData: model,
         eggs: eggs.map(e => e.status === 'skip' ? { skip: true } : e.status === 'egg' ? { rarity: e.rarity, hatched: false } : { rarity: e.rarity, hatched: true, free: e.status === 'free', id: e.id, stats: e.stats }),
     });
+    function exportCsv() {
+        if (!timeline) return;
+        const cell = (x: unknown) => { const t = String(x ?? ''); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+        const head = ['#', 'Seed', 'Summon', 'Summon level', 'Rarity', mount ? 'Mount' : 'Pet', 'Free extra', 'Substats'];
+        const rows = timeline.future.map((f: any) => [f.n, f.seed, f.batch, f.level, rarityName(f.rarity), petName(rarityName(f.rarity), f.id), f.free ? 'yes' : 'no', f.stats.map((x: any) => `${statName(x.k)} ${gamePercent(x.percent)}%`).join('; ')].map(cell).join(','));
+        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([[head.join(','), ...rows].join('\n') + '\n'], { type: 'text/csv' }));
+        a.download = `${unit}-forecast-${timeline.future.length}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    }
     const stop = () => { worker.current?.terminate(); worker.current = null; setBusy(false); };
     const run = (message: any) => {
         stop(); setError(''); setBusy(true); setProgress(null);
@@ -126,7 +138,7 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
         const t = setTimeout(() => run({ kind: 'pets-forecast', seed, ...payload() }), 300);
         return () => clearTimeout(t);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [seed, cfg, eggs, levelIndex, summonProgress, chance, batchSize]);
+    }, [seed, cfg, eggs, levelIndex, summonProgress, chance, batchSize, aheadCount]);
 
     if (!cfg || (!mount && !eggLibrary)) return <Card className="p-4 text-sm text-text-muted">Loading {unit} data…</Card>;
     const rarityName = (r: number) => cfg.rarities[r];
@@ -145,6 +157,7 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
                     <label className="block text-xs text-text-secondary space-y-1"><span>Summon level</span><input type="number" min={1} max={maxLevel} value={level} onChange={e => setLevel(e.target.value)} className="w-20 bg-bg-input border border-border rounded-lg px-3 py-2 text-sm" /></label>
                     <label className="block text-xs text-text-secondary space-y-1"><span>Level progress</span><input type="number" min={0} value={summonProgress} onChange={e => setSummonProgress(e.target.value)} className="w-24 bg-bg-input border border-border rounded-lg px-3 py-2 text-sm" /></label>
                     <Select label="Summon size" value={batchSize} onChange={setBatch}>{sizes.map(n => <option key={n} value={n}>x{n}</option>)}</Select>
+                    <label className="block text-xs text-text-secondary space-y-1"><span>{mount ? 'Mounts' : 'Eggs'} to forecast</span><input type="number" min={1} max={AHEAD_MAX} value={ahead} onChange={e => setAhead(e.target.value)} className="w-28 bg-bg-input border border-border rounded-lg px-3 py-2 text-sm" /></label>
                 </div>
             </div>
             <SandboxPanel onReset={() => setSandboxChance(null)} fields={[{ key: 'extraChance', label: mount ? 'Extra mount chance' : 'Extra egg chance', value: chance, profileValue: profileChance, min: 0, ...treeLimits.personal(chanceNode), onChange: (v: number) => setSandboxChance(v) }]} />
@@ -202,9 +215,9 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
                     </div>)}</div>}
             </Card>}
             <Card className="p-4 space-y-3">
-                <h2 className="font-semibold">{mount ? 'Next mounts you summon' : 'Next eggs you summon'}</h2>
+                <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">{mount ? 'Next mounts you summon' : 'Next eggs you summon'}</h2><Button variant="secondary" size="sm" onClick={exportCsv}><Download size={15} className="mr-1" />Export CSV ({timeline.future.length.toLocaleString()})</Button></div>{timeline.future.length > 100 && <p className="text-xs text-text-muted">Showing the first 100 of {timeline.future.length.toLocaleString()}. The CSV has all of them.</p>}
                 <p className="text-xs text-text-muted">In summon order from level {levelIndex + 1} with {Math.max(0, Math.floor(Number(summonProgress) || 0))} progress, summoning x{batchSize} at a time with a {(chance * 100).toFixed(2).replace(/\.?0+$/, '')}% extra chance. Free extras come right after the paid {unit}s of their summon. The level goes up as you summon, so later rows use the new chances. A different summon size or extra chance changes which {unit}s are free and every row after them.</p>
-                <div className="space-y-1">{timeline.future.map((f: any, i: number) => <div key={f.n}>
+                <div className="space-y-1">{timeline.future.slice(0, 100).map((f: any, i: number) => <div key={f.n}>
                     {(i === 0 || timeline.future[i - 1].batch !== f.batch) && <div className="mt-2 mb-1 text-[10px] font-bold uppercase tracking-wider text-text-muted">Summon {f.batch} · level {f.level}</div>}
                     <div className="flex flex-wrap items-center gap-3 rounded-lg bg-bg-input p-2">
                         <span className="text-xs text-text-muted w-10">+{f.n}</span>

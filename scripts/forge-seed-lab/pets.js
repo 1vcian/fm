@@ -132,7 +132,7 @@ function forecastOptions(data, cfg) {
   progress: integer(Number(data.progress ?? 0), 0, 1e9, 'Summon progress'),
   chance: Math.min(1, Math.max(0, Number(data.chance) || 0)),
   batch: integer(Number(data.batch ?? 1), 1, 1000, 'Summon size'),
-  ahead: integer(Number(data.ahead ?? 60), 1, 1000, 'Units ahead'),
+  ahead: integer(Number(data.ahead ?? 60), 1, 100000, 'Units ahead'),
  };
 }
 /** Every entered unit (the pet inside each egg not hatched yet), then the next summons from the current state. */

@@ -24,3 +24,21 @@ async function scanFuture(data){
  }
  return{...snapshot('scan-done'),reason:mode==='hunt'?'Requested matches found.':'Requested scan complete.'};
 }
+
+/** The game's substat text: truncated to d+1 decimals, then rounded to d (as gamePercent in the page). */
+function csvPercent(value){const v=Math.abs(value),d=v<1?3:v<10?2:v<100?1:0,p=10**(d+1),t=Math.trunc(v*p)/p;let out=t.toFixed(d);if(out.includes('.'))out=out.replace(/0+$/,'').replace(/\.$/,'');return out;}
+const csvCell=x=>{const t=String(x??'');return /[",\n]/.test(t)?'"'+t.replace(/"/g,'""')+'"':t;};
+/** Every future forge (or every one that fits the target) as CSV, for any number of forges: rows go to Blob parts, nothing is kept. */
+async function exportFuture(data){
+ const target=prepareTarget(data.target),count=integer(Number(data.count),1,Number.MAX_SAFE_INTEGER,'Forges to export'),labels=data.labels,iterator=fastFutureIterator(data.startSeed,data.job),started=performance.now();
+ const impossible=impossibleTarget(data.job,target);if(impossible)throw Error(impossible);
+ const parts=['Forge,Forges before,Seed,Age,Equipment,Sure match,Possible results\n'];let chunk='',scanned=0,matches=0,last=started;
+ while(scanned<count){const row=iterator.next(target);scanned++;
+  if(row){matches++;const groups=new Map();for(const v of row.variants){const key=v.stats.map(s=>s.k+':'+csvPercent(s.percent)).join('|');if(!groups.has(key))groups.set(key,{stats:v.stats,names:[]});groups.get(key).names.push(v.name);}
+   const results=[...groups.values()].map(g=>g.names.join(' / ')+': '+(g.stats.length?g.stats.map(s=>labels.stats[s.k]+' '+(s.k===11?'-':'')+csvPercent(s.percent)+'%').join('; '):'no substats')).join(' | ');
+   chunk+=[row.roll,row.forgesBefore,row.seed,labels.ages[row.age],labels.slots[row.type],row.possibleMatch?'no':'yes',results].map(csvCell).join(',')+'\n';
+   if(chunk.length>1<<20){parts.push(chunk);chunk='';}}
+  if(scanned%4096===0&&performance.now()-last>200){postMessage({kind:'export-progress',scanned,total:count,matches});last=performance.now();await new Promise(r=>setTimeout(r,0));}
+ }
+ parts.push(chunk);return{kind:'export-done',scanned,matches,blob:new Blob(parts,{type:'text/csv'})};
+}

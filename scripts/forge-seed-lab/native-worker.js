@@ -11,6 +11,7 @@ onmessage=async({data})=>{try{
  if(data.kind==='validate'){nativeInput(data.input);postMessage({kind:'validated',input:data.input});return;}
  if(data.kind==='hammer'){applyModel(data.model);postMessage({kind:'hammer-done',value:calculateHammerValue(data.hammers,data.forgeLevel,data.caps,data.sellBonus,data.freeChance)});return;}
  if(data.kind==='locate'){postMessage(await locateForges(data));return;}
+ if(data.kind==='export'){applyModel(data.job.model);postMessage(await exportFuture(data));return;}
  if(data.kind==='scan'){applyModel(data.job.model);postMessage(await scanFuture(data));return;}
  // A seed entered by hand: the game's current ForgeSeed (the next unrolled forge). No forges are needed: the job has none.
  if(data.kind==='manual'){applyModel(data.model)
