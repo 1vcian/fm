@@ -1,0 +1,56 @@
+[
+  {
+    "name": "Lucian",
+    "email": "medrihanlucian@gmail.com",
+    "login": "1vcian",
+    "additions": 8087145,
+    "deletions": 1104643,
+    "commits": 471,
+    "avatar_url": "https://avatars.githubusercontent.com/u/15808247?v=4",
+    "html_url": "https://github.com/1vcian"
+  },
+  {
+    "name": "Athos",
+    "email": "athosgiovanni@gmail.com",
+    "login": null,
+    "additions": 2325,
+    "deletions": 206,
+    "commits": 3
+  },
+  {
+    "name": "simon-m",
+    "email": "simon.mignot.dev@gmail.com",
+    "login": "Simon-Mignot",
+    "additions": 673,
+    "deletions": 70,
+    "commits": 2,
+    "avatar_url": "https://avatars.githubusercontent.com/u/9926861?v=4",
+    "html_url": "https://github.com/Simon-Mignot"
+  },
+  {
+    "name": "Magnus Jensen",
+    "email": "magnushjensen.mail@gmail.com",
+    "login": null,
+    "additions": 20,
+    "deletions": 8,
+    "commits": 1
+  },
+  {
+    "name": "Rusty Bower",
+    "email": "rusty@rustybower.com",
+    "login": null,
+    "additions": 16,
+    "deletions": 9,
+    "commits": 1
+  },
+  {
+    "name": "Demian Myers",
+    "email": "murky.knight@gmail.com",
+    "login": "murkyknight",
+    "additions": 4,
+    "deletions": 2,
+    "commits": 1,
+    "avatar_url": "https://avatars.githubusercontent.com/u/27320933?v=4",
+    "html_url": "https://github.com/murkyknight"
+  }
+]
