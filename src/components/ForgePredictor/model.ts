@@ -37,7 +37,10 @@ export function readiness(input:Inputs,config:any){
 }
 export function bonusOptions(config:any,roll:Roll,index:number){
     const chosen=roll.stats[index]?.k??'';const ranged=roll.type===5&&String(roll.idx)!==''?config.weapons[roll.age+':'+roll.idx]:null;
-    return [{id:'',name:'Choose substat'},...STAT_IDS.map((_,k)=>({id:String(k),name:statName(k),disabled:!config.rollable.includes(k)||(k!==Number(chosen)&&roll.stats.some((s,j)=>j!==index&&String(s.k)===String(k)))||((k===7||k===8)&&roll.stats.some((s,j)=>j!==index&&Number(s.k)===(k===7?8:7)))||(ranged!=null&&k===(ranged?7:8))}))];
+    return [{id:'',name:'Choose substat'},...STAT_IDS.map((_,k)=>({id:String(k),name:statName(k),disabled:!config.rollable.includes(k)||(String(k)!==String(chosen)&&roll.stats.some((s,j)=>j!==index&&String(s.k)===String(k)))||((k===7||k===8)&&roll.stats.some((s,j)=>j!==index&&Number(s.k)===(k===7?8:7)))||(ranged!=null&&k===(ranged?7:8))}))];
 }
 export function downloadJson(name:string,data:unknown){const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download=name+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 export function timeLabel(roll:number,seconds:string){const n=Number(seconds);if(!seconds||!Number.isFinite(n)||n<=0)return 'Not set';let total=Math.ceil(roll*n);if(!Number.isSafeInteger(total))return 'Out of range';const days=Math.floor(total/86400);total%=86400;const hours=Math.floor(total/3600),minutes=Math.ceil(total%3600/60);return [days?days+'d':'',hours?hours+'h':'',minutes?minutes+'m':''].filter(Boolean).join(' ')||'<1m';}
+/** A substat percentage as the game shows it (Numbers.FormatMultiplier3SignificantDigits): 3 decimals under 1, 2 under 10,
+ * 1 under 100, none above; truncated to one more decimal first (FloorDouble), then rounded, trailing zeros removed. */
+export function gamePercent(value:number){const v=Math.abs(value),d=v<1?3:v<10?2:v<100?1:0,p=10**(d+1),t=Math.trunc(v*p)/p;let out=t.toFixed(d);if(out.includes('.'))out=out.replace(/0+$/,'').replace(/\.$/,'');return out;}

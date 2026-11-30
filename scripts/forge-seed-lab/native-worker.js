@@ -12,6 +12,18 @@ onmessage=async({data})=>{try{
  if(data.kind==='hammer'){applyModel(data.model);postMessage({kind:'hammer-done',value:calculateHammerValue(data.hammers,data.forgeLevel,data.caps,data.sellBonus,data.freeChance)});return;}
  if(data.kind==='locate'){postMessage(await locateForges(data));return;}
  if(data.kind==='scan'){applyModel(data.job.model);postMessage(await scanFuture(data));return;}
+ // A seed entered by hand: the game's current ForgeSeed (the next unrolled forge). No forges are needed: the job has none.
+ if(data.kind==='manual'){applyModel(data.model)
+const level=integer(Number(data.forgeLevel),1,modelForgeCap(),'Forge level'),text=String(data.seed??'').trim()
+if(!/^(?:\d{1,20}|0x[0-9a-f]{1,16})$/i.test(text))throw Error('Enter the seed as a whole number (or 0x hex).')
+const value=BigInt(text);if(value>=(1n<<64n))throw Error('The seed is a 64-bit number: at most 18446744073709551615.')
+// The engine walks from a first entered forge: one unseen forge one seed before makes the next forge use exactly this seed.
+const start=String(BigInt.asUintN(64,value-1n)),job={forgeLevel:level-1,observations:[{skip:true}],method:'bonuses',model:modelIdentity()}
+postMessage({kind:'ready',job})
+postMessage({kind:'done',complete:true,count:1,manual:true,seeds:[start],projections:[{startSeed:start,next:nextRoll(start,job)}],reason:'Seed entered by hand. Check the next item against a fresh in-game forge.'})
+return
+}
+ if(data.kind==='goal'){applyModel(data.job.model);postMessage(await (data.goal?.counts?scanCounts(data):scanGoal(data)));return;}
  const input=nativeInput(data.input),job=makeJob({model:input.model,level:input.forgeLevel,observations:input.observations,method:input.method});
  postMessage({kind:'ready',job});
  if(job.observations.some(o=>!o.skip&&o.stats.some(s=>{const [lo,hi]=numericIntervals(s);return lo>hi;}))){
