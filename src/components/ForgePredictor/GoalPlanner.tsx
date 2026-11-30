@@ -133,6 +133,11 @@ export function GoalPlanner({ config, ascension, version, forgeLevel, startSeed,
         w.postMessage({ kind: 'goal', startSeed, job, goal, modelData: config });
     }
 
+    // A plan already on screen follows the forecast forge level: moving the level slider replans it.
+    const planned = useRef(false);
+    useEffect(() => { planned.current = Boolean(result) || busy; }, [result, busy]);
+    useEffect(() => { if (!planned.current || problem) return; const t = setTimeout(search, 300); return () => clearTimeout(t); }, [job]);
+
     const steps = (result?.slots ?? []).filter((s: any) => s.pick).sort((a: any, b: any) => a.pick.roll - b.pick.roll);
     const missing = (result?.slots ?? []).filter((s: any) => !s.pick);
     const last = steps.length ? steps[steps.length - 1].pick.roll : 0;

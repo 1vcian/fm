@@ -27,9 +27,9 @@ function goalRowFit(row, slot) {
  if (!fitting.length) return null;
  return { certain: fitting.length === row.variants.length, variants: fitting, others: row.variants.length - fitting.length };
 }
-/** Highest age the forge level can drop (its probability row, job.forgeLevel as used by drawVisible). */
+/** Highest age the forecast forge level can drop (its probability row, futureLevel(job) as used by drawVisible). */
 function goalTopAge(job) {
- const row = PRED_CONFIG.probabilities[job.forgeLevel];
+ const row = PRED_CONFIG.probabilities[futureLevel(job)];
  let top = 0;
  for (let a = 0; a < AGES.length; a++) if ((row['Age' + a] ?? 0) > 0 && (PRED_CONFIG.ageUnlockAscension?.[a] ?? 0) <= activeModel.ascension) top = a;
  return top;

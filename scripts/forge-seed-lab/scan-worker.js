@@ -1,7 +1,7 @@
 function fastFutureIterator(startSeed,job){
  const rotations=traceCandidate(BigInt(startSeed),job);if(!rotations)throw Error('The recovered seed no longer matches the entered results.');
  const current=BigInt(seedTimeline(startSeed,job.observations.length).nextSeed),initial=split64((current*MA+MB)&MASK64),increment=split64(MA),step={al:increment.lo,ah:increment.hi,...(()=>{const c=split64(MC);return{bl:c.lo,bh:c.hi};})()};let initialLo=initial.lo,initialHi=initial.hi,offset=0;
- const intervals=Array.from({length:AGES.length},(_,age)=>ageIntervals(age,job.forgeLevel));
+ const intervals=Array.from({length:AGES.length},(_,age)=>ageIntervals(age,futureLevel(job)));
  return{currentSeed:String(current),next(target){
   if(offset>=Number.MAX_SAFE_INTEGER)throw Error('The scan reached JavaScript’s exact roll-number limit.');
   let lo=initialLo,hi=initialHi;const uint=()=>{const raw=outputWords(lo,hi),next=stateForLow(lo,{...step,bl:0,bh:0});const sum=next.lo+step.bl;lo=sum>>>0;hi=(next.hi+Math.imul(hi,step.al)+step.bh+(sum>=Q?1:0))>>>0;return raw;};

@@ -22,7 +22,7 @@ function targetVariantMatches(row,variant,target){
 function targetMatch(row,target){const matching=row.variants.filter(v=>targetVariantMatches(row,v,target));return{matches:matching.length>0&&(target.certainty==='possible'||matching.length===row.variants.length),possible:matching.length<row.variants.length,matchingVariants:matching.map(v=>v.idx)};}
 function impossibleTarget(job,target){
  for(let age=0;age<AGES.length;age++){
-  if(target.minAge!=null&&age<target.minAge||!ageIntervals(age,job.forgeLevel).length)continue;
+  if(target.minAge!=null&&age<target.minAge||!ageIntervals(age,futureLevel(job)).length)continue;
   if((target.stats.length||target.perfection)&&!PRED_CONFIG.statCounts[age])continue;
   if(target.stats.length&&target.stats.length<=2&&PRED_CONFIG.statCounts[age]<target.stats.length)continue;
   for(const group of PRED_CONFIG.items[age]){if(target.types.length&&!target.types.includes(group.type))continue;for(const idx of group.indices){if(group.type===5&&target.stats.length<=PRED_CONFIG.statCounts[age]&&target.stats.includes(PRED_CONFIG.weapons[age+':'+idx]?7:8))continue;const text=`${AGES[age]} ${TYPES[group.type]} ${PRED_CONFIG.names[age+':'+group.type+':'+idx]}`.toLowerCase();if(!target.query||text.includes(target.query))return null;}}

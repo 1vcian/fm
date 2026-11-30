@@ -23,6 +23,8 @@ postMessage({kind:'ready',job})
 postMessage({kind:'done',complete:true,count:1,manual:true,seeds:[start],projections:[{startSeed:start,next:nextRoll(start,job)}],reason:'Seed entered by hand. Check the next item against a fresh in-game forge.'})
 return
 }
+ // The next forge from a known seed at a forecast forge level (job.futureLevel); the entered forges keep job.forgeLevel.
+ if(data.kind==='project'){applyModel(data.job.model);postMessage({kind:'projected',futureLevel:data.job.futureLevel,next:nextRoll(data.startSeed,data.job)});return;}
  if(data.kind==='pets'){applyModel(data.model);postMessage(await recoverPets(data,m=>postMessage(m)));return;}
  if(data.kind==='pets-forecast'){applyModel(data.model);postMessage(petForecast(data));return;}
  if(data.kind==='goal'){applyModel(data.job.model);postMessage(await (data.goal?.counts?scanCounts(data):scanGoal(data)));return;}
