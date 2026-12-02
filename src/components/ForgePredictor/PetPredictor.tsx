@@ -131,8 +131,12 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
     const planLive = plan && plan.key === planKey, huntLive = hunt && hunt.key === planKey && hunt.filterKey === JSON.stringify(filter);
     // The sizes the list follows: the plan or the way to one unit; after them it goes on at the summon size above.
     const routeSizes: number[] | undefined = route === 'plan' && planLive ? plan.plan : route === 'hunt' && huntLive && hunt.found ? hunt.path : undefined, following = !!routeSizes;
+    // The step-by-step guide through the followed route starts again whenever the route changes.
+    const routeKey = routeSizes ? route + ':' + routeSizes.join(',') : '';
+    const [wizStep, setWizStep] = useState(0);
+    useEffect(() => setWizStep(0), [routeKey]);
     // A followed route is always forecast to its end, whatever "to forecast" says, so every unit it summons is listed and exported.
-    const routeUnits = route === 'plan' && planLive ? plan.totals.units : route === 'hunt' && huntLive && hunt.found ? hunt.hit.pos + 1 : 0, forecastCount = Math.min(AHEAD_MAX, Math.max(aheadCount, routeUnits));
+    const routeUnits = route === 'plan' && planLive ? plan.totals.units : route === 'hunt' && huntLive && hunt.found ? hunt.hit.pos + 1 + 2 * hunt.path[hunt.path.length - 1] : 0, forecastCount = Math.min(AHEAD_MAX, Math.max(aheadCount, routeUnits));
     const statCount = (rarity: number) => !cfg ? 0 : cfg.ascended ? cfg.counts[cfg.counts.length - 1] : cfg.counts[rarity];
     const sprite = (rarity: number, id: number) => {
         const name = cfg?.rarities[rarity], entry = Object.entries<any>(spriteMapping?.[mount ? 'mounts' : 'pets']?.mapping ?? {}).find(([, v]) => v.rarity === name && v.id === id);
@@ -210,6 +214,17 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
         setPlan(null); setHunt(null); setRoute(null);
         setStatus(`Using seed ${s} from level ${manualLevel}, progress ${manualProgress}. Add each new ${unit} as it comes out: it is checked against the seed.`);
     }
+    // After the last step of the route: the seed, level and progress move past every unit it summoned, and the list starts empty.
+    function finishRoute() {
+        if (!routeSizes || !timeline || !seed || !cfg) return;
+        const count = timeline.future.filter((u: any) => u.batch <= routeSizes.length).length;
+        let l = now.level, pr = now.progress;
+        for (let i = 0; i < count; i++) { pr++; const need = cfg.required[l + 1]; if (l + 1 < cfg.levels.length && need && pr >= need) { pr -= need; l++; } }
+        const s = String(BigInt.asUintN(64, BigInt(nextSeed) + BigInt(count)));
+        setLevel(String(l + 1)); setSummonProgress(String(pr)); setSeed(s); setEggs([]); setTimeline(null);
+        setPlan(null); setHunt(null); setRoute(null);
+        setStatus(`Route done: ${count.toLocaleString()} ${unit}s summoned. Continuing from seed ${s}, level ${l + 1}, progress ${pr}.`);
+    }
     function findPlan() {
         planWorker.current?.terminate(); setPlanning(true); setError('');
         const w = newWorker(); planWorker.current = w;
@@ -245,6 +260,7 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
                         <label className="block text-xs text-text-secondary space-y-1"><span>Level progress at #1</span><input type="number" min={0} value={summonProgress} onChange={e => setSummonProgress(e.target.value)} className="w-24 bg-bg-input border border-border rounded-lg px-3 py-2 text-sm" /></label>
     </>;
     const listed: any[] = !timeline ? [] : filterSet(filter) ? timeline.future.filter((u: any) => unitMatches(u, filter, model.statRanges)) : timeline.future;
+    const steps = routeSizes ? (() => { let press = 1; return runs(routeSizes).map(r => { const x = { ...r, from: press, to: press + r.count - 1 }; press += r.count; return x; }); })() : [];
     const sizeOf = (batchNo: number) => routeSizes?.[batchNo - 1] ?? batchSize;
     const toggle = <T,>(list: T[], x: T) => list.includes(x) ? list.filter(y => y !== x) : [...list, x];
     const Totals = ({ t, label, cost }: { t: any; label: string; cost: number }) => <div className="rounded-lg bg-bg-input p-2 text-xs space-y-1">
@@ -361,7 +377,7 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
                         <Totals t={plan.totals} label="This plan" cost={planCost(plan.plan)} />
                         {plan.baselines.map((b: any) => <Totals key={b.size} t={b.totals} label={`Always x${b.size}${b.plan.some((x: number) => x !== b.size) ? ', the rest smaller' : ''}`} cost={planCost(b.plan)} />)}
                     </div>
-                    <label className="text-xs flex items-center gap-2"><input type="checkbox" checked={route === 'plan'} onChange={e => setRoute(e.target.checked ? 'plan' : null)} />Show the list below as summoned with this plan</label>
+                    <label className="text-xs flex items-center gap-2"><input type="checkbox" checked={route === 'plan'} onChange={e => setRoute(e.target.checked ? 'plan' : null)} />Show the list below as summoned with this plan, with a step-by-step guide</label>
                 </div>}
                 <details className="text-xs rounded-xl border border-border p-3" open={!!hunt}>
                     <summary className="cursor-pointer font-semibold text-text-secondary">Advanced: the cheapest way to one {unit}</summary>
@@ -384,11 +400,59 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
                             <div className="text-text-secondary"><b>{hunt.cost.toLocaleString()} {currencyName}</b> in {hunt.presses.toLocaleString()} summon{hunt.presses === 1 ? '' : 's'}. Press, in this order:</div>
                             <div className="flex flex-wrap gap-1">{runs(hunt.path).slice(0, 400).map((r, i) => <span key={i} className="rounded-md bg-accent-primary/10 border border-accent-primary/30 px-2 py-0.5 font-mono"><span className="text-text-muted">{i + 1}.</span> x{r.size}{r.count > 1 && <span className="text-text-muted"> ×{r.count}</span>}</span>)}{runs(hunt.path).length > 400 && <span className="text-text-muted">and {runs(hunt.path).length - 400} more steps: follow the list below.</span>}</div>
                             <div className="flex flex-wrap gap-2">{hunt.baselines.map((b: any) => <span key={b.size} className="rounded-lg bg-bg-input px-2 py-1">Always x{b.size}: {b.cost == null ? 'not within reach' : `${b.cost.toLocaleString()} ${currencyName}, ${b.presses.toLocaleString()} summon${b.presses === 1 ? '' : 's'}`}</span>)}</div>
-                            <label className="flex items-center gap-2"><input type="checkbox" checked={route === 'hunt'} onChange={e => setRoute(e.target.checked ? 'hunt' : null)} />Show the list below as summoned this way</label>
+                            <label className="flex items-center gap-2"><input type="checkbox" checked={route === 'hunt'} onChange={e => setRoute(e.target.checked ? 'hunt' : null)} />Show the list below as summoned this way, with a step-by-step guide</label>
                         </div>}
                     </div>
                 </details>
             </Card>
+            {following && steps.length > 0 && (() => {
+                const done = wizStep >= steps.length, step = steps[Math.min(wizStep, steps.length - 1)];
+                const units = timeline.future.filter((u: any) => u.batch >= step.from && u.batch <= step.to);
+                const isTarget = (u: any) => route === 'hunt' && u.n === hunt.hit.pos + 1;
+                const marked = (u: any) => isTarget(u) || (filterSet(filter) && unitMatches(u, filter, model.statRanges));
+                const stepCost = (pricing.batches.find(b => b.units === step.size)?.cost ?? 0) * step.count;
+                const spentBefore = steps.slice(0, wizStep).reduce((sum, x) => sum + (pricing.batches.find(b => b.units === x.size)?.cost ?? 0) * x.count, 0);
+                const compact = units.length > 20, hits = units.filter(marked);
+                const Row = ({ f }: { f: any }) => <div className={cn('flex flex-wrap items-center gap-3 rounded-lg bg-bg-input p-2', marked(f) && 'ring-2 ring-accent-primary')}>
+                    <span className="text-xs text-text-muted w-12">+{f.n}</span>
+                    <PetIcon rarity={f.rarity} id={f.id} size="w-8 h-8" />
+                    <div className="min-w-[9rem]"><div className="text-sm font-semibold">{petName(rarityName(f.rarity), f.id)}{isTarget(f) && <span className="ml-2 text-xs text-accent-primary">the one you want</span>}</div><div className="text-[11px] text-text-muted">{rarityName(f.rarity)}{f.free && <span className="text-accent-primary"> · free extra</span>}{!mount && ` · hatch ${hours(hatchTime(f.rarity))}`}</div></div>
+                    <Stats stats={f.stats} />
+                </div>;
+                return <Card className="p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h2 className="font-semibold">Step by step: {route === 'hunt' ? `the way to one ${unit}` : 'the plan'}</h2>
+                        <span className="text-xs text-text-muted">{done ? 'Done' : `Step ${wizStep + 1} of ${steps.length}`}</span>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-accent-primary transition-[width] duration-200" style={{ width: `${(Math.min(wizStep, steps.length) / steps.length * 100).toFixed(1)}%` }} /></div>
+                    {done ? <div className="space-y-2 text-sm">
+                        <p>Every step is done. If each {unit} came out as shown, continue from the new seed: the list starts empty at the level and progress you are at now.</p>
+                        <div className="flex flex-wrap gap-2"><Button size="sm" onClick={finishRoute}>Continue from the new seed</Button><Button size="sm" variant="secondary" onClick={() => setWizStep(steps.length - 1)}>Back</Button></div>
+                    </div> : <>
+                        <div className="rounded-lg border border-accent-primary/40 bg-accent-primary/10 p-3 space-y-1">
+                            <div className="text-xs uppercase tracking-wider text-text-muted">Do</div>
+                            <div className="text-lg font-semibold">Press x{step.size}{step.count > 1 ? ` ${step.count} times` : ' once'}</div>
+                            <div className="text-xs text-text-secondary">Summon{step.count > 1 ? `s ${step.from} to ${step.to}` : ` ${step.from}`} of {routeSizes!.length.toLocaleString()} · {stepCost.toLocaleString()} {currencyName} (spent before this step: {spentBefore.toLocaleString()})</div>
+                        </div>
+                        <div className="space-y-1">
+                            <div className="text-xs uppercase tracking-wider text-text-muted">You will get {units.length.toLocaleString()} {unit}{units.length === 1 ? '' : 's'}{units.some((u: any) => u.free) ? `, ${units.filter((u: any) => u.free).length} free` : ''}{hits.length ? `, ${hits.length} marked` : ''}</div>
+                            {compact ? <>
+                                <div className="space-y-1">{Array.from({ length: step.count }, (_, i) => step.from + i).map(b => <div key={b} className="flex flex-wrap items-center gap-1"><span className="text-[10px] text-text-muted w-20">Summon {b}</span>{units.filter((u: any) => u.batch === b).map((u: any) => <div key={u.n} title={`+${u.n} ${petName(rarityName(u.rarity), u.id)}, ${rarityName(u.rarity)}${u.free ? ', free extra' : ''}`} className={cn('rounded-lg', marked(u) && 'ring-2 ring-accent-primary')}><PetIcon rarity={u.rarity} id={u.id} size="w-7 h-7" /></div>)}</div>)}</div>
+                                {hits.length > 0 && <div className="space-y-1"><div className="text-xs text-text-secondary">Marked in this step:</div>{hits.map((f: any) => <Row key={f.n} f={f} />)}</div>}
+                            </> : <div className="space-y-1">{units.map((f: any, i: number) => <div key={f.n}>
+                                {step.count > 1 && (i === 0 || units[i - 1].batch !== f.batch) && <div className="mt-2 mb-1 text-[10px] font-bold uppercase tracking-wider text-text-muted">Summon {f.batch} · level {f.level}</div>}
+                                <Row f={f} />
+                            </div>)}</div>}
+                        </div>
+                        <p className="text-[11px] text-text-muted">{filterSet(filter) || route === 'hunt' ? 'Outlined: matches the filter. ' : ''}If what comes out is different, stop: the seed, level, progress or extra chance above is not right.</p>
+                        <div className="flex flex-wrap gap-2">
+                            <Button size="sm" variant="secondary" disabled={wizStep === 0} onClick={() => setWizStep(n => n - 1)}>Back</Button>
+                            <Button size="sm" onClick={() => setWizStep(n => n + 1)}>Done, next step</Button>
+                            {steps.length > 1 && <select value={wizStep} onChange={e => setWizStep(Number(e.target.value))} className="bg-bg-input border border-border rounded-lg px-2 py-1 text-xs">{steps.map((x, i) => <option key={i} value={i}>Step {i + 1}: x{x.size}{x.count > 1 ? ` ×${x.count}` : ''}</option>)}</select>}
+                        </div>
+                    </>}
+                </Card>;
+            })()}
             <Card className="p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">{mount ? 'Next mounts you summon' : 'Next eggs you summon'}</h2><Button variant="secondary" size="sm" disabled={!listed.length} onClick={exportCsv}><Download size={15} className="mr-1" />Export CSV ({listed.length.toLocaleString()})</Button></div>
                 <p className="text-xs text-text-muted">In summon order from level {now.level + 1} with {now.progress} progress (after the {eggs.length} entered), {following ? `summoning with the ${route === 'hunt' ? 'way to one ' + unit : 'plan'} above, then x${batchSize}` : `summoning x${batchSize} at a time`}, with a {(chance * 100).toFixed(2).replace(/\.?0+$/, '')}% extra chance. Free extras come right after the paid {unit}s of their summon. The level goes up as you summon, so later rows use the new chances. A different summon size or extra chance changes which {unit}s are free and every row after them. Raise "{mount ? 'Mounts' : 'Eggs'} to forecast" above to look further.{following ? ` The ${route === 'hunt' ? 'way' : 'plan'} you follow is always listed to its end (${forecastCount.toLocaleString()} ${unit}s).` : ''}</p>
