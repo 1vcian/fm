@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Plus, Trash2, Search, StopCircle, X, Download, Filter, Route } from 'lucide-react';
+import { Plus, Trash2, Search, StopCircle, X, Download, Filter, Route, RefreshCw, ChevronDown, ChevronUp, Target } from 'lucide-react';
 import { SandboxPanel } from '../UI/SandboxPanel';
 import { useTreeModifiers } from '../../hooks/useCalculatedStats';
 import { useTreeLimits } from '../../hooks/useTreeLimits';
@@ -53,8 +53,10 @@ const chip = 'rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-col
 const PERCENT = /^\d+(?:[.,]\d{1,4})?$/;
 const blank = (rarity = 0): PetEgg => ({ rarity, status: 'hatched', id: '', stats: [] });
 const newWorker = () => new Worker(`${import.meta.env.BASE_URL}forge-seed-lab/predictor-worker.js`);
-const load = (key: string): Saved | null => { try { return JSON.parse(localStorage.getItem(key) ?? 'null'); } catch { return null; } };
-const store = (key: string, s: Saved) => { try { localStorage.setItem(key, JSON.stringify(s)); } catch { /* blocked storage: inputs last for this visit */ } };
+/** Before the state moved to the profile it lived in this browser only, shared by every profile: it is taken over once,
+ * by the first profile that opens the tab without a state of its own. */
+const legacy = (key: string): Saved | null => { try { if (localStorage.getItem(key + '-moved')) return null; return JSON.parse(localStorage.getItem(key) ?? 'null'); } catch { return null; } };
+const legacyMoved = (key: string) => { try { localStorage.setItem(key + '-moved', '1'); } catch { /* blocked storage */ } };
 const hours = (s: number) => { const d = Math.floor(s / 86400), h = Math.round((s % 86400) / 3600); return d ? `${d} d${h ? ` ${h} h` : ''}` : `${Math.round(s / 360) / 10} h`; };
 
 /**
@@ -62,12 +64,14 @@ const hours = (s: number) => { const d = Math.floor(s / 86400), h = Math.round((
  * only) and the rarity, so mounts are entered as they come out of the summons, paid or free extra.
  */
 /**
- * catchup: the Update seed view. It starts from the saved position (the seed after the saved list), searches forward for the
- * last few units entered, and on a single match saves the new position to this kind's saved state, then calls onDone.
+ * The state (entries, seed, level, plan inputs) is saved to the active profile, so every profile keeps its own; the page
+ * remounts this component when the profile changes. "Update seed" searches forward from the known position for the last
+ * few units summoned since, and continues from there.
  */
-export function PetPredictor({ model, kind = 'pet', catchup = false, onDone }: { model: any; kind?: 'pet' | 'mount'; catchup?: boolean; onDone?: () => void }) {
-    const mount = kind === 'mount', STORAGE = mount ? 'mount-seed-lab' : 'pet-seed-lab', unit = mount ? 'mount' : 'pet';
-    const { profile } = useProfile();
+export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet' | 'mount' }) {
+    const mount = kind === 'mount', STORAGE = mount ? 'mount-seed-lab' : 'pet-seed-lab', unit = mount ? 'mount' : 'pet', Unit = mount ? 'Mount' : 'Pet';
+    const PROFILE_KEY = mount ? 'mountPredictor' : 'petPredictor';
+    const { profile, updateNestedProfile } = useProfile();
     const { selectedVersion } = useGameDataContext();
     const { data: petLibrary } = useGameData<any>(mount ? 'MountLibrary.json' : 'PetLibrary.json');
     const { data: unlock } = useGameData<any>('SecondaryStatPetUnlockLibrary.json');
@@ -75,8 +79,13 @@ export function PetPredictor({ model, kind = 'pet', catchup = false, onDone }: {
     const { data: eggLibrary } = useGameData<any>('EggLibrary.json');
     const { data: spriteMapping } = useGameData<any>('ManualSpriteMapping.json');
     const petNames = usePetNames();
-    const saved = useMemo(() => load(STORAGE), [STORAGE]);
-    const [eggs, setEggs] = useState<PetEgg[]>(!catchup && Array.isArray(saved?.eggs) && (saved.eggs.length || saved.seed) ? saved.eggs : [blank()]);
+    const fromProfile = (profile.misc as any)[PROFILE_KEY] as Saved | undefined;
+    const [saved] = useState<Saved | null>(() => fromProfile ?? legacy(STORAGE));
+    const [eggs, setEggs] = useState<PetEgg[]>(Array.isArray(saved?.eggs) && (saved.eggs.length || saved.seed) ? saved.eggs : [blank()]);
+    // The main view, or "Update seed": the units summoned since, entered in a list of their own.
+    const [view, setView] = useState<'main' | 'update'>('main'), [recent, setRecent] = useState<PetEgg[]>([blank()]);
+    // The entry list folds away once the seed is known; the list of next units shows only the matches, or all with them marked.
+    const [entriesOpen, setEntriesOpen] = useState(!saved?.seed), [onlyMatches, setOnlyMatches] = useState(true);
     const [limit, setLimit] = useState('100000');
     const [level, setLevel] = useState(saved?.level ?? String((mount ? profile.misc.mountCalculatorLevel : profile.misc.eggSummonLevel) || 1));
     const [ascension, setAscension] = useState(saved?.ascension ?? String((mount ? profile.misc.mountAscensionLevel : profile.misc.petAscensionLevel) || 0));
@@ -99,7 +108,14 @@ export function PetPredictor({ model, kind = 'pet', catchup = false, onDone }: {
     const huntUnits = Math.min(HUNT_MAX, Math.max(1, Math.floor(Number(horizon) || 0) || 1));
     const worker = useRef<Worker | null>(null), planWorker = useRef<Worker | null>(null);
     useEffect(() => () => { worker.current?.terminate(); planWorker.current?.terminate(); }, []);
-    useEffect(() => { if (!catchup) store(STORAGE, { eggs, level, ascension, seed, progress: summonProgress, batch, ahead, filter, currency, objective, horizon }); }, [catchup, STORAGE, eggs, level, ascension, seed, summonProgress, batch, ahead, filter, currency, objective, horizon]);
+    // Saved to the profile shortly after the last change, not on every keystroke.
+    useEffect(() => {
+        const state: Saved = { eggs, level, ascension, seed, progress: summonProgress, batch, ahead, filter, currency, objective, horizon };
+        if (JSON.stringify(state) === JSON.stringify(fromProfile)) return;
+        const t = setTimeout(() => { updateNestedProfile('misc', { [PROFILE_KEY]: state }); legacyMoved(STORAGE); }, 600);
+        return () => clearTimeout(t);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [eggs, level, ascension, seed, summonProgress, batch, ahead, filter, currency, objective, horizon]);
     useEffect(() => setPage(1), [filter, timeline]);
 
     // Rarities in PetLibrary order; pets of each rarity in config order (the Choice list of the hatch).
@@ -163,22 +179,13 @@ export function PetPredictor({ model, kind = 'pet', catchup = false, onDone }: {
     const perfection = (k: number, percent: number) => Math.round(percent / (model.statRanges[k].upper * 100) * 100);
     const Stats = ({ stats }: { stats: any[] }) => <div className="flex flex-wrap gap-1">{stats.map(s => <span key={s.k} className="rounded-md bg-white/5 px-2 py-0.5 text-xs"><b>{gamePercent(s.percent)}%</b> {statName(s.k)} <span className="text-text-muted">({perfection(s.k, s.percent)}%)</span></span>)}</div>;
 
-    const update = (i: number, patch: Partial<PetEgg>) => setEggs(list => list.map((e, j) => j === i ? { ...e, ...patch } : e));
     const shown = (e: PetEgg) => e.status === 'hatched' || e.status === 'free';
     const complete = (e: PetEgg) => shown(e) && e.stats.filter(s => s.k !== '' && /^\d+(?:[.,]\d{1,4})?$/.test(s.percent.trim())).length === statCount(e.rarity);
     const ready = eggs.filter(complete).length;
-    const payload = () => ({
+    const payload = (list: PetEgg[] = eggs) => ({
         pets: cfg, level: now.level, progress: now.progress, chance, batch: batchSize, ahead: forecastCount, plan: routeSizes, model: { version: model.version, ascension: 0 }, modelData: model,
-        eggs: eggs.map(e => e.status === 'skip' ? { skip: true } : e.status === 'egg' ? { rarity: e.rarity, hatched: false } : { rarity: e.rarity, hatched: true, free: e.status === 'free', id: e.id, stats: e.stats }),
+        eggs: list.map(e => e.status === 'skip' ? { skip: true } : e.status === 'egg' ? { rarity: e.rarity, hatched: false } : { rarity: e.rarity, hatched: true, free: e.status === 'free', id: e.id, stats: e.stats }),
     });
-    function exportCsv() {
-        if (!timeline) return;
-        const cell = (x: unknown) => { const t = String(x ?? ''); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
-        const head = ['#', 'Seed', 'Summon', 'Summon level', 'Rarity', mount ? 'Mount' : 'Pet', 'Free extra', 'Substats'];
-        const rows = listed.map((f: any) => [f.n, f.seed, f.batch, f.level, rarityName(f.rarity), petName(rarityName(f.rarity), f.id), f.free ? 'yes' : 'no', f.stats.map((x: any) => `${statName(x.k)} ${gamePercent(x.percent)}%`).join('; ')].map(cell).join(','));
-        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([[head.join(','), ...rows].join('\n') + '\n'], { type: 'text/csv' }));
-        a.download = `${unit}-forecast-${listed.length}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-    }
     const stop = () => { worker.current?.terminate(); worker.current = null; setBusy(false); };
     const run = (message: any) => {
         stop(); setError(''); setBusy(true); setProgress(null);
@@ -200,7 +207,7 @@ export function PetPredictor({ model, kind = 'pet', catchup = false, onDone }: {
     };
     // With a known seed, entering more eggs only replays the forecast; the search runs again only on demand.
     useEffect(() => {
-        if (catchup || !seed || !cfg || busy) return;
+        if (!seed || !cfg || busy) return;
         const t = setTimeout(() => run({ kind: 'pets-forecast', seed, ...payload() }), 300);
         return () => clearTimeout(t);
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -238,27 +245,26 @@ export function PetPredictor({ model, kind = 'pet', catchup = false, onDone }: {
         setPlan(null); setHunt(null); setRoute(null);
         setStatus(`Route done: ${count.toLocaleString()} ${unit}s summoned. Continuing from seed ${s}, level ${l + 1}, progress ${pr}.`);
     }
-    // Update seed: the saved list stays as it is; the search starts at the seed right after it, at the level and progress
-    // reached after it, and the units found are where the list continues.
-    const savedCount = Array.isArray(saved?.eggs) ? saved.eggs.length : 0;
+    // Update seed: the search starts at the next seed (right after the list), at the level and progress of now. The units
+    // found become the new list, starting at the level and progress they were summoned at.
     const advance = (l: number, pr: number, n: number) => { if (cfg) for (let i = 0; i < n; i++) { pr++; const need = cfg.required[l + 1]; if (l + 1 < cfg.levels.length && need && pr >= need) { pr -= need; l++; } } return { level: l, progress: pr }; };
-    const fromSeed = catchup && saved?.seed ? String(BigInt.asUintN(64, BigInt(saved.seed) + BigInt(savedCount))) : '';
-    const fromState = advance(levelIndex, startProgress, savedCount);
+    const recentReady = recent.filter(complete).length;
     function locate() {
         const n = Number(limit);
+        if (!nextSeed) return;
         if (!Number.isSafeInteger(n) || n < 1 || n > 100000000) { setError('Summons to search must be a whole number from 1 to 100,000,000.'); return; }
-        setStatus(`Searching forward from seed ${fromSeed}…`);
-        run({ kind: 'pets-locate', ...payload(), fromSeed, limit: n });
+        setStatus(`Searching forward from seed ${nextSeed}…`);
+        run({ kind: 'pets-locate', ...payload(recent), fromSeed: nextSeed, limit: n });
     }
     function located(r: any) {
         if (r.matches.length !== 1) {
-            setStatus(r.matches.length ? `${r.matches.length >= 20 ? '20 or more' : r.matches.length} positions match. Add the ${unit} summoned right before or after these.` : `No match within ${r.scanned.toLocaleString()} ${unit}s after the saved seed. Check the order, the free extras and the values, or search further.`);
+            setStatus(r.matches.length ? `${r.matches.length >= 20 ? '20 or more' : r.matches.length} places match. Add the ${unit} summoned right before or after these.` : `No match within ${r.scanned.toLocaleString()} ${unit}s after your last known position. Check the order, the free extras and the values, or search further.`);
             return;
         }
-        const d = r.matches[0], at = advance(fromState.level, fromState.progress, d), first = String(BigInt.asUintN(64, BigInt(fromSeed) + BigInt(d)));
-        store(STORAGE, { ...(saved as Saved), eggs, seed: first, level: String(at.level + 1), progress: String(at.progress) });
-        setStatus(`Found: ${d.toLocaleString()} ${unit}s were summoned between the saved seed and the first one entered. The new position is saved.`);
-        onDone?.();
+        const d = r.matches[0], at = advance(now.level, now.progress, d), first = String(BigInt.asUintN(64, BigInt(nextSeed) + BigInt(d)));
+        setEggs(recent); setRecent([blank()]); setSeed(first); setLevel(String(at.level + 1)); setSummonProgress(String(at.progress)); setTimeline(null);
+        setPlan(null); setHunt(null); setRoute(null); setView('main');
+        setStatus(`Up to date: you summoned ${d.toLocaleString()} ${unit}${d === 1 ? '' : 's'} before the ones you entered. Your list now starts from them.`);
     }
     function findPlan() {
         planWorker.current?.terminate(); setPlanning(true); setError('');
@@ -290,13 +296,19 @@ export function PetPredictor({ model, kind = 'pet', catchup = false, onDone }: {
     if (!cfg || (!mount && !eggLibrary)) return <Card className="p-4 text-sm text-text-muted">Loading {unit} data…</Card>;
     const rarityName = (r: number) => cfg.rarities[r];
     const stateFields = <>
-                        <Select label={mount ? 'Mount ascension' : 'Pet ascension'} value={ascension} onChange={setAscension}>{summonLevelsByAscension(summonConfig).map((_, a) => <option key={a} value={a}>{a}</option>)}</Select>
-                        <label className="block text-xs text-text-secondary space-y-1"><span>Summon level at #1</span><input type="number" min={1} max={maxLevel} value={level} onChange={e => setLevel(e.target.value)} className="w-20 bg-bg-input border border-border rounded-lg px-3 py-2 text-sm" /></label>
-                        <label className="block text-xs text-text-secondary space-y-1"><span>Level progress at #1</span><input type="number" min={0} value={summonProgress} onChange={e => setSummonProgress(e.target.value)} className="w-24 bg-bg-input border border-border rounded-lg px-3 py-2 text-sm" /></label>
+                        <Select label={`${Unit} ascension`} value={ascension} onChange={setAscension}>{summonLevelsByAscension(summonConfig).map((_, a) => <option key={a} value={a}>{a}</option>)}</Select>
+                        <label className="block text-xs text-text-secondary space-y-1"><span>Summon level before #1</span><input type="number" min={1} max={maxLevel} value={level} onChange={e => setLevel(e.target.value)} className="w-24 bg-bg-input border border-border rounded-lg px-3 py-2 text-sm" /></label>
+                        <label className="block text-xs text-text-secondary space-y-1"><span>Level progress before #1</span><input type="number" min={0} value={summonProgress} onChange={e => setSummonProgress(e.target.value)} className="w-24 bg-bg-input border border-border rounded-lg px-3 py-2 text-sm" /></label>
     </>;
-    const listed: any[] = !timeline ? [] : filterSet(filter) ? timeline.future.filter((u: any) => unitMatches(u, filter, model.statRanges)) : timeline.future;
+    const nowText = <><b>level {now.level + 1}</b>, progress {now.progress}{now.level + 1 < maxLevel && cfg.required[now.level + 1] ? ` of ${cfg.required[now.level + 1].toLocaleString()}` : ' (top level)'}</>;
+    const all: any[] = timeline?.future ?? [];
+    const isMatch = (u: any) => filterSet(filter) && unitMatches(u, filter, model.statRanges);
+    const matching = filterSet(filter) ? all.filter(isMatch) : all;
+    const listed: any[] = filterSet(filter) && onlyMatches ? matching : all;
     const steps = routeSizes ? (() => { let press = 1; return runs(routeSizes).map(r => { const x = { ...r, from: press, to: press + r.count - 1 }; press += r.count; return x; }); })() : [];
     const sizeOf = (batchNo: number) => routeSizes?.[batchNo - 1] ?? batchSize;
+    // The step of the followed route a summon belongs to (1-based), or none after the route.
+    const stepOf = (batchNo: number) => { const i = steps.findIndex(x => batchNo >= x.from && batchNo <= x.to); return i < 0 ? null : i + 1; };
     const toggle = <T,>(list: T[], x: T) => list.includes(x) ? list.filter(y => y !== x) : [...list, x];
     const Totals = ({ t, label, cost }: { t: any; label: string; cost: number }) => <div className="rounded-lg bg-bg-input p-2 text-xs space-y-1">
         <div className="font-semibold text-text-primary">{label}</div>
@@ -305,14 +317,27 @@ export function PetPredictor({ model, kind = 'pet', catchup = false, onDone }: {
         <div className="flex flex-wrap gap-1">{t.rarities.map((n: number, r: number) => n ? { n, r } : null).filter(Boolean).reverse().map(({ n, r }: any) => <span key={r} className="rounded px-1.5 py-0.5 text-[11px]" style={getRarityBgStyle(rarityName(r))}>{rarityName(r)} {n.toLocaleString()}</span>)}</div>
     </div>;
     const hatchTime = (r: number) => eggLibrary?.[rarityName(r)]?.HatchTime;
+    /** CSV of the forecast: every unit, or only the ones that match the filter. The step column follows the route you follow. */
+    function exportCsv(rows: any[], label: string) {
+        const cell = (x: unknown) => { const t = String(x ?? ''); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+        const head = ['#', 'Step', 'Summon', 'Summon size', 'Summon level', 'Rarity', Unit, 'Free extra', ...(filterSet(filter) ? ['Matches filter'] : []), 'Substats', 'Seed'];
+        const body = rows.map((f: any) => { const st = stepOf(f.batch); return [f.n, st == null ? '' : `${st}: x${steps[st - 1].size}${steps[st - 1].count > 1 ? ' ×' + steps[st - 1].count : ''}`, f.batch, 'x' + sizeOf(f.batch), f.level, rarityName(f.rarity), petName(rarityName(f.rarity), f.id), f.free ? 'yes' : 'no', ...(filterSet(filter) ? [isMatch(f) ? 'yes' : 'no'] : []), f.stats.map((x: any) => `${statName(x.k)} ${gamePercent(x.percent)}%`).join('; '), f.seed].map(cell).join(','); });
+        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([[head.join(','), ...body].join('\n') + '\n'], { type: 'text/csv' }));
+        a.download = `${unit}-forecast-${label}-${rows.length}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    }
+    const progressBar = busy && typeof progress?.progress === 'number' && <div className="space-y-1"><div className="h-2 w-full overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-accent-primary transition-[width] duration-200" style={{ width: `${Math.min(100, progress.progress * 100).toFixed(1)}%` }} /></div>{progress.phase && <div className="text-[11px] text-text-muted">{progress.phase} · {(progress.progress * 100).toFixed(1)}%{typeof progress.elapsed === 'number' ? ` · ${Math.round(progress.elapsed / 1000)} s` : ''}</div>}</div>;
+    const addButton = (setList: (f: (l: PetEgg[]) => PetEgg[]) => void) => <Button size="sm" variant="secondary" onClick={() => setList(list => [...list, blank(list[list.length - 1]?.rarity ?? 0)])}><Plus size={14} className="mr-1" />{mount ? 'Add mount' : 'Add egg'}</Button>;
+    const section = (n: number, title: string) => <h2 className="flex items-center gap-2 font-semibold"><span className="flex h-6 w-6 items-center justify-center rounded-full bg-accent-primary/15 text-xs text-accent-primary">{n}</span>{title}</h2>;
 
-    const editor = <>
-            <div className="space-y-2">{eggs.map((e, i) => <div key={i} className={cn('rounded-xl border p-3 space-y-2', complete(e) ? 'border-accent-primary/40' : 'border-border')}>
+    const editorFor = (list: PetEgg[], setList: (f: (l: PetEgg[]) => PetEgg[]) => void, keepEmpty: boolean) => {
+        const update = (i: number, patch: Partial<PetEgg>) => setList(l => l.map((e, j) => j === i ? { ...e, ...patch } : e));
+        return <>
+            <div className="space-y-2">{list.map((e, i) => <div key={i} className={cn('rounded-xl border p-3 space-y-2', complete(e) ? 'border-accent-primary/40' : 'border-border')}>
                 <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs font-semibold text-text-muted w-8">#{i + 1}</span>
                     <div className="flex flex-wrap gap-1">{cfg.rarities.map((r, ri) => <button key={r} onClick={() => update(i, { rarity: ri, id: '', stats: e.stats.slice(0, statCount(ri)) })} className={cn('px-2 py-1 rounded-md text-xs border', e.rarity === ri ? 'border-accent-primary text-text-primary' : 'border-transparent text-text-muted')} style={e.rarity === ri ? getRarityBgStyle(r) : undefined}>{r}</button>)}</div>
                     <div className="flex gap-1 ml-auto">{((mount ? [['hatched', 'Paid'], ['free', 'Free extra'], ['skip', 'Unknown']] : [['hatched', 'Hatched'], ['egg', 'Not hatched'], ['skip', 'Unknown']]) as [Status, string][]).map(([s, label]) => <button key={s} onClick={() => update(i, { status: s })} className={cn('px-2 py-1 rounded-md text-xs', e.status === s ? 'bg-accent-primary/15 text-accent-primary' : 'text-text-muted hover:bg-white/5')}>{label}</button>)}
-                        <button aria-label={`Remove ${mount ? 'mount' : 'egg'}`} onClick={() => setEggs(list => list.length > 1 || seed ? list.filter((_, j) => j !== i) : [blank()])} className="p-1 text-text-muted hover:text-red-400"><Trash2 size={14} /></button></div>
+                        <button aria-label={`Remove ${mount ? 'mount' : 'egg'}`} onClick={() => setList(l => l.length > 1 || keepEmpty ? l.filter((_, j) => j !== i) : [blank()])} className="p-1 text-text-muted hover:text-red-400"><Trash2 size={14} /></button></div>
                 </div>
                 {shown(e) && <div className="flex flex-wrap items-center gap-3">
                     <div className="flex gap-1">{cfg.lists[e.rarity].map(id => <button key={id} title={petName(rarityName(e.rarity), id)} onClick={() => update(i, { id: e.id === id ? '' : id })} className={cn('rounded-lg border-2', e.id === id ? 'border-accent-primary' : 'border-transparent opacity-60 hover:opacity-100')}><PetIcon rarity={e.rarity} id={id} /></button>)}</div>
@@ -327,7 +352,7 @@ export function PetPredictor({ model, kind = 'pet', catchup = false, onDone }: {
                         </div>;
                         return <div key={j} className={cn('rounded-lg border p-2 flex flex-wrap items-center gap-2', PERCENT.test(s.percent.trim()) ? 'border-green-500/40 bg-green-500/5' : 'border-border')}>
                             <button onClick={() => set({ k: '', percent: '' })} title="Change substat" className={cn(chip, 'border-accent-primary/50 text-text-primary bg-accent-primary/10 flex items-center gap-1')}>{statName(s.k)}<X size={12} className="opacity-60" /></button>
-                            <label className="flex items-center gap-1.5 flex-1 min-w-[8rem]">
+                            <label className="flex items-center gap-1.5 w-40">
                                 <input id={inputId} aria-label={`${statName(s.k)} percentage`} type="text" inputMode="decimal" value={s.percent} onFocus={ev => ev.target.select()}
                                     onChange={ev => { if (/^[0-9.,]*$/.test(ev.target.value)) set({ percent: ev.target.value }); }}
                                     placeholder="e.g. 9.67" className="w-full bg-bg-input border border-border rounded-md px-2.5 py-1.5 text-base font-mono focus:border-accent-primary outline-none" />
@@ -339,136 +364,149 @@ export function PetPredictor({ model, kind = 'pet', catchup = false, onDone }: {
                 </div>}
                 {e.status === 'egg' && <p className="text-xs text-text-muted">Waiting to hatch. Base hatch time {hours(hatchTime(e.rarity))}.</p>}
             </div>)}</div>
-    </>;
-
-    if (catchup) return <div className="space-y-4">
-        {!saved?.seed ? <Card className="p-4 space-y-3 text-sm"><h2 className="text-lg font-semibold">No saved {unit} seed yet</h2><p className="text-text-secondary">Find your {unit} seed in the {mount ? 'Mounts' : 'Pets'} tab first, or enter it by hand there. Once it is known, this tab finds where you are now after more summons.</p><Button onClick={onDone}>Go to {mount ? 'Mounts' : 'Pets'}</Button></Card> : <Card className="p-4 space-y-3">
-            <div className="rounded-xl border border-accent-primary/30 bg-accent-primary/5 p-4 text-sm space-y-2">
-                <h2 className="text-lg font-semibold text-text-primary">Bring your {unit} seed up to date</h2>
-                <ol className="list-decimal pl-5 space-y-1 text-text-secondary">
-                    <li>In the game, find the <b>last 2 or 3 {mount ? 'mounts you summoned' : 'eggs you summoned'}</b>, in summon order: the very last one goes last.{mount ? ' Mark a free extra as "Free extra".' : ' An egg not hatched yet can be entered as "Not hatched".'}</li>
-                    <li>Enter each one below with its substats exactly as shown, with every decimal.</li>
-                    <li>Press <b>Find my place in the seed</b>. It searches forward from where you were last time, saves the new position and opens the {mount ? 'Mounts' : 'Pets'} tab from there.</li>
-                </ol>
-            </div>
-            <div className="text-xs text-text-secondary">Last time: next {unit} seed <code className="text-accent-primary">{fromSeed}</code>, level {fromState.level + 1}, progress {fromState.progress}{savedCount ? ` (after the ${savedCount} ${unit}${savedCount === 1 ? '' : 's'} in your list)` : ''}.</div>
-            {editor}
-            <div className="flex flex-wrap items-end gap-2">
-                <Button size="sm" variant="secondary" onClick={() => setEggs(list => [...list, blank(list[list.length - 1]?.rarity ?? 0)])}><Plus size={14} className="mr-1" />{mount ? 'Add mount' : 'Add egg'}</Button>
-                <label className="block text-xs text-text-secondary space-y-1"><span>Search up to this many {unit}s after the saved seed</span><input type="number" min={1} value={limit} onChange={e => setLimit(e.target.value)} className="w-36 bg-bg-input border border-border rounded-lg px-3 py-2 text-sm" /></label>
-                {busy ? <Button size="sm" variant="secondary" onClick={stop}><StopCircle size={14} className="mr-1" />Stop</Button>
-                    : <Button size="sm" disabled={!ready} onClick={locate}><Search size={14} className="mr-1" />Find my place in the seed</Button>}
-                <Button size="sm" variant="ghost" onClick={() => setEggs([blank()])}>Clear entries</Button>
-            </div>
-            <p className="text-xs text-text-muted">{ready} complete {unit}{ready === 1 ? '' : 's'}. One {unit} with all its substats usually pins the place down; add another if several places match.</p>
-            {busy && typeof progress?.progress === 'number' && <div className="h-2 w-full overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-accent-primary" style={{ width: `${Math.min(100, progress.progress * 100).toFixed(1)}%` }} /></div>}
-            {status && <p role="status" className="text-xs text-text-secondary">{status}</p>}
-            {error && <p className="text-xs text-red-400">{error}</p>}
-        </Card>}
-    </div>;
+        </>;
+    };
 
     return <div className="space-y-4">
         <Card className="p-4 space-y-3">
-            <div className="flex flex-wrap items-end justify-between gap-3">
-                <div>
-                    <h2 className="font-semibold">{mount ? 'Mounts, in summon order' : 'Pet eggs, in summon order'}</h2>
-                    {mount ? <p className="text-xs text-text-muted max-w-2xl">Each summoned mount uses the next mount summon seed, like a forge. List your mounts in the order they came out of the summons, with their substats exactly as shown. A free extra mount (from the free summon chance) comes after the paid ones of that summon and rolls differently: mark it as "Free extra". Usually 8 to 10 mounts pin down the seed. Set the summon level and progress as they were right before #1 was summoned: the page adds every entry after it.</p>
-                    : <p className="text-xs text-text-muted max-w-2xl">Every egg keeps the seed it was summoned with, so the pet inside is decided when you summon the egg, not when you hatch it. List your eggs in the order they came out of the summons: hatched ones with their pet and substats, eggs still waiting as "Not hatched". Usually 8 to 10 hatched pets pin down the seed. Set the summon level and progress as they were right before #1 was summoned: the page adds every entry after it.</p>}
+            {seed ? <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="space-y-1">
+                    <div className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-green-400" /><h2 className="font-semibold">Your {unit} seed is known</h2></div>
+                    <div className="text-xs text-text-secondary">Next {unit} seed <code className="text-accent-primary break-all">{nextSeed}</code></div>
+                    <div className="text-xs text-text-secondary">Now at {nowText}. Saved to this profile.</div>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                    {stateFields}
-                    <Select label="Summon size" value={batchSize} onChange={setBatch}>{sizes.map(n => <option key={n} value={n}>x{n}</option>)}</Select>
-                    <label className="block text-xs text-text-secondary space-y-1"><span>{mount ? 'Mounts' : 'Eggs'} to forecast</span><input type="number" min={1} max={AHEAD_MAX} value={ahead} onChange={e => setAhead(e.target.value)} className="w-28 bg-bg-input border border-border rounded-lg px-3 py-2 text-sm" /></label>
-                </div>
-            </div>
-            {cfg && <p className="text-xs text-text-secondary">Now, after the {eggs.length} {mount ? 'mounts' : 'eggs'} below: <b>level {now.level + 1}</b>, progress {now.progress}{now.level + 1 < maxLevel && cfg.required[now.level + 1] ? ` of ${cfg.required[now.level + 1].toLocaleString()}` : ', the top level'}.</p>}
-            <SandboxPanel onReset={() => setSandboxChance(null)} fields={[{ key: 'extraChance', label: mount ? 'Extra mount chance' : 'Extra egg chance', value: chance, profileValue: profileChance, min: 0, ...treeLimits.personal(chanceNode), onChange: (v: number) => setSandboxChance(v) }]} />
-            {editor}
-            <div className="flex flex-wrap items-center gap-2">
-                <Button size="sm" variant="secondary" onClick={() => setEggs(list => [...list, blank(list[list.length - 1]?.rarity ?? 0)])}><Plus size={14} className="mr-1" />{mount ? 'Add mount' : 'Add egg'}</Button>
-                {busy ? <Button size="sm" variant="secondary" onClick={stop}><StopCircle size={14} className="mr-1" />Stop</Button>
-                    : <Button size="sm" disabled={!ready} onClick={() => { setSeed(''); setTimeline(null); setStatus('Searching every 64-bit seed…'); run({ kind: 'pets', ...payload() }); }}><Search size={14} className="mr-1" />{mount ? 'Find the mount seed' : 'Find the egg seed'}</Button>}
-                <span className="text-xs text-text-muted">{ready} complete {unit}{ready === 1 ? '' : 's'}</span>
-            </div>
-            {busy && typeof progress?.progress === 'number' && <div className="space-y-1"><div className="h-2 w-full overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-accent-primary transition-[width] duration-200" style={{ width: `${Math.min(100, progress.progress * 100).toFixed(1)}%` }} /></div><div className="text-[11px] text-text-muted">{progress.phase} · {(progress.progress * 100).toFixed(1)}% · {Math.round(progress.elapsed / 1000)} s</div></div>}
-            <details className="text-xs" onToggle={e => { if ((e.target as HTMLDetailsElement).open) openManual(); }}>
-                <summary className="cursor-pointer text-text-secondary">Already know the seed? Enter it by hand</summary>
-                <div className="mt-2 space-y-2">
-                    <p className="text-text-muted">The seed of the next {unit} you summon, with your summon level and progress now. The list above is cleared: add each new {unit} as it comes out and it is checked against the seed.{eggs.length ? ` It holds ${eggs.length} ${unit}${eggs.length === 1 ? '' : 's'} now.` : ''}</p>
-                    <div className="flex flex-wrap items-end gap-2">
-                        <label className="block text-text-secondary space-y-1"><span>Next {unit} seed</span><input inputMode="numeric" value={manual.seed} onChange={e => setManual(m => ({ ...m, seed: e.target.value }))} placeholder="e.g. 12479719903022118749" className="w-56 bg-bg-input border border-border rounded-lg px-3 py-2 text-sm font-mono" /></label>
-                        <label className="block text-text-secondary space-y-1"><span>Summon level now</span><input type="number" min={1} max={maxLevel} value={manual.level} onChange={e => setManual(m => ({ ...m, level: e.target.value }))} className="w-20 bg-bg-input border border-border rounded-lg px-3 py-2 text-sm" /></label>
-                        <label className="block text-text-secondary space-y-1"><span>Level progress now</span><input type="number" min={0} value={manual.progress} onChange={e => setManual(m => ({ ...m, progress: e.target.value }))} className="w-24 bg-bg-input border border-border rounded-lg px-3 py-2 text-sm" /></label>
-                        <Button size="sm" disabled={!manualOk || busy} onClick={useManual}>Use this seed</Button>
-                    </div>
-                    {manual.seed.trim() !== '' && !manualSeedOk && <p className="text-red-400">A seed is a whole number from 0 to 18446744073709551615.</p>}
-                    {manual.level.trim() !== '' && !(manualLevel >= 1 && manualLevel <= maxLevel) && <p className="text-red-400">The summon level goes from 1 to {maxLevel}.</p>}
-                </div>
-            </details>
-            {status && <p role="status" className="text-xs text-text-secondary">{status}</p>}
-            {error && <p className="text-xs text-red-400">{error}</p>}
+                {view === 'main' ? <Button size="sm" onClick={() => { setView('update'); setStatus(''); setError(''); }}><RefreshCw size={14} className="mr-1" />Summoned more? Update seed</Button>
+                    : <Button size="sm" variant="secondary" onClick={() => { stop(); setView('main'); setStatus(''); }}>Back</Button>}
+            </div> : <div className="space-y-2">
+                <h2 className="font-semibold">Find your {unit} seed</h2>
+                <ol className="grid gap-2 sm:grid-cols-3 text-xs text-text-secondary">
+                    <li className="rounded-lg bg-bg-input p-2"><b className="text-text-primary">1.</b> Enter your last {mount ? 'mounts' : 'eggs'} below, in summon order, with their substats exactly as shown.</li>
+                    <li className="rounded-lg bg-bg-input p-2"><b className="text-text-primary">2.</b> Press <b>{mount ? 'Find the mount seed' : 'Find the egg seed'}</b>. Usually 8 to 10 complete entries are enough.</li>
+                    <li className="rounded-lg bg-bg-input p-2"><b className="text-text-primary">3.</b> See the next {unit}s and plan your summons. Later, use <b>Update seed</b> after you summon more.</li>
+                </ol>
+            </div>}
+            {status && <p role="status" className="text-xs text-text-secondary rounded-lg bg-bg-input px-3 py-2">{status}</p>}
+            {error && <p role="alert" className="text-xs text-red-400">{error}</p>}
         </Card>
 
-        {seed && timeline && <>
-            <Card className="p-4 flex flex-wrap items-center justify-between gap-3">
-                <div className="text-xs text-text-secondary space-y-0.5"><div>Seed known. Next {unit} seed <code className="text-accent-primary">{timeline.nextSeed}</code></div><div>Now: <b>level {now.level + 1}</b>, progress {now.progress}{now.level + 1 < maxLevel && cfg.required[now.level + 1] ? ` of ${cfg.required[now.level + 1].toLocaleString()}` : ''}.</div></div>
-                <Button size="sm" variant="secondary" disabled={eggs.some(e => e.status === 'egg')} title={eggs.some(e => e.status === 'egg') ? 'Hatch or remove the eggs marked "Not hatched" first' : undefined} onClick={continueFromNow}>Continue from here (clear the list)</Button>
-            </Card>
-            {!mount && <Card className="p-4 space-y-3">
-                <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 className="font-semibold">Eggs waiting to hatch</h2><span className="text-[11px] text-text-muted">Next egg seed <code className="text-accent-primary">{timeline.nextSeed}</code></span></div>
-                {timeline.entered.filter((e: any) => !e.skip && !e.hatched).length === 0 ? <p className="text-sm text-text-muted">Mark an egg as "Not hatched" to see the pet inside.</p> :
-                    <div className="space-y-2">{timeline.entered.filter((e: any) => !e.skip && !e.hatched).map((e: any) => <div key={e.egg} className="flex flex-wrap items-center gap-3 rounded-lg bg-bg-input p-2">
-                        <span className="text-xs text-text-muted w-8">#{e.egg}</span><EggIcon rarity={rarityName(e.rarity)} size={32} ascensionLevel={Number(ascension) || 0} />
-                        <PetIcon rarity={e.rarity} id={e.id} /><div className="min-w-0"><div className="text-sm font-semibold">{petName(rarityName(e.rarity), e.id)}</div><div className="text-[11px] text-text-muted">{rarityName(e.rarity)} · base hatch {hours(hatchTime(e.rarity))}</div></div>
-                        <Stats stats={e.stats} />
-                    </div>)}</div>}
-            </Card>}
-            <Card className="p-4 space-y-3">
-                <div className="flex items-center gap-2"><Route size={16} className="text-accent-primary" /><h2 className="font-semibold">Best summon plan</h2></div>
-                <div className="flex flex-wrap items-end gap-2">{stateFields}<span className="text-[11px] text-text-muted pb-2">The level and progress when #1 in the list was summoned (the same fields as at the top). Now, after the {eggs.length} entered: <b>level {now.level + 1}</b>, progress {now.progress}{now.level + 1 < maxLevel && cfg.required[now.level + 1] ? ` of ${cfg.required[now.level + 1].toLocaleString()} to the next level (free extras count)` : ', the top level'}. The level keeps going up as you summon, and the plans follow it.</span></div>
-                <p className="text-xs text-text-muted">Which summon sizes to press, in which order, to get the most out of what you have. The size decides which {unit}s are free extras and moves every {unit} after them, so mixing x{sizes.join(', x')} can give more, or better, {unit}s than always the same size. The plan is exact for the seed, level, progress and extra chance above, and assumes the bulk sizes are unlocked.</p>
-                <div className="flex flex-wrap items-end gap-3">
-                    <label className="block text-xs text-text-secondary space-y-1"><span>{currencyName} you have</span><input type="number" min={0} value={currency} onChange={e => setCurrency(e.target.value)} placeholder="e.g. 5000" className="w-32 bg-bg-input border border-border rounded-lg px-3 py-2 text-sm" /></label>
-                    <div className="space-y-1"><span className="block text-xs text-text-secondary">Aim for</span><div className="flex flex-wrap gap-1">{([['count', `Most ${unit}s`], ['rarity', 'Best rarities'], ['filter', 'Most that match the filter']] as [Objective, string][]).map(([k, label]) => <button key={k} disabled={k === 'filter' && !filterSet(filter)} onClick={() => setObjective(k)} className={cn(chip, objective === k ? 'border-accent-primary bg-accent-primary/10 text-text-primary' : 'border-border text-text-muted', 'disabled:opacity-30')}>{label}</button>)}</div></div>
-                    {planning ? <Button size="sm" variant="secondary" onClick={() => { planWorker.current?.terminate(); planWorker.current = null; setPlanning(false); }}><StopCircle size={14} className="mr-1" />Stop</Button>
-                        : <Button size="sm" disabled={!budgetUnits || (objective === 'filter' && !filterSet(filter))} onClick={findPlan}><Route size={14} className="mr-1" />Find the best plan</Button>}
+        {view === 'update' && seed && <Card className="p-4 space-y-3">
+            <h2 className="text-lg font-semibold">Update your {unit} seed</h2>
+            <ol className="list-decimal pl-5 space-y-1 text-sm text-text-secondary">
+                <li>In the game, find the <b>last 2 or 3 {mount ? 'mounts' : 'eggs'} you summoned</b>, in summon order: the very last one goes last.{mount ? ' Mark a free extra as "Free extra".' : ' An egg not hatched yet can be entered as "Not hatched".'}</li>
+                <li>Enter each one with its substats exactly as shown, with every decimal.</li>
+                <li>Press <b>Find my place</b>. It searches forward from your last known position and continues from there.</li>
+            </ol>
+            {editorFor(recent, setRecent, false)}
+            <div className="flex flex-wrap items-end gap-2">
+                {addButton(setRecent)}
+                <label className="block text-xs text-text-secondary space-y-1"><span>{Unit}s to search ahead</span><input type="number" min={1} value={limit} onChange={e => setLimit(e.target.value)} className="w-32 bg-bg-input border border-border rounded-lg px-3 py-2 text-sm" /></label>
+                {busy ? <Button size="sm" variant="secondary" onClick={stop}><StopCircle size={14} className="mr-1" />Stop</Button>
+                    : <Button size="sm" disabled={!recentReady} onClick={locate}><Search size={14} className="mr-1" />Find my place</Button>}
+                <Button size="sm" variant="ghost" onClick={() => setRecent([blank()])}>Clear entries</Button>
+            </div>
+            <p className="text-xs text-text-muted">{recentReady} complete {unit}{recentReady === 1 ? '' : 's'}. One {unit} with all its substats usually pins the place down; add another if several places match.</p>
+            {progressBar}
+        </Card>}
+
+        {view === 'main' && <>
+        <Card className="p-4 space-y-3">
+            <button className="flex w-full items-center justify-between gap-2 text-left" disabled={!seed} onClick={() => setEntriesOpen(o => !o)} aria-expanded={entriesOpen || !seed}>
+                {section(1, `Your ${mount ? 'mounts' : 'eggs'}, in summon order (${eggs.length})`)}
+                {seed && <span className="flex items-center gap-1 text-xs text-text-muted">{entriesOpen ? 'Hide' : 'Show'}{entriesOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}</span>}
+            </button>
+            {(entriesOpen || !seed) && <>
+                <p className="text-xs text-text-muted max-w-3xl">{mount ? 'List your mounts in the order they came out of the summons. A free extra mount comes after the paid ones of its summon: mark it as "Free extra".' : 'Every egg keeps the seed it was summoned with, so the pet inside is decided at summon time. List your eggs in summon order: hatched ones with their pet and substats, the others as "Not hatched".'} Set the summon level and progress as they were right before #1.</p>
+                <div className="flex flex-wrap items-end gap-2">{stateFields}<span className="pb-2 text-xs text-text-secondary">Now, after the {eggs.length} below: {nowText}</span></div>
+                {editorFor(eggs, setEggs, !!seed)}
+                <div className="flex flex-wrap items-center gap-2">
+                    {addButton(setEggs)}
+                    {busy ? <Button size="sm" variant="secondary" onClick={stop}><StopCircle size={14} className="mr-1" />Stop</Button>
+                        : <Button size="sm" variant={seed ? 'secondary' : 'primary'} disabled={!ready} onClick={() => { setSeed(''); setTimeline(null); setStatus('Searching every 64-bit seed…'); run({ kind: 'pets', ...payload() }); }}><Search size={14} className="mr-1" />{seed ? 'Search the seed again' : mount ? 'Find the mount seed' : 'Find the egg seed'}</Button>}
+                    <span className="text-xs text-text-muted">{ready} complete {unit}{ready === 1 ? '' : 's'}</span>
+                    {seed && <Button size="sm" variant="ghost" className="ml-auto" disabled={eggs.some(e => e.status === 'egg')} title={eggs.some(e => e.status === 'egg') ? 'Hatch or remove the eggs marked "Not hatched" first' : 'Keeps the seed and starts an empty list from now'} onClick={continueFromNow}>Clear the list, keep the seed</Button>}
                 </div>
-                <p className="text-[11px] text-text-muted">{budgetUnits ? `Plans for ${budgetUnits.toLocaleString()} paid ${unit}s${budgetUnits === PLAN_MAX ? ' (the most it plans at once)' : ''}, priced at the dearest size so every mix fits.` : `Enter your ${currencyName}.`}{costReduction ? ` Summon cost reduction ${(costReduction * 100).toFixed(2).replace(/\.?0+$/, '')}% from your trees.` : ''}{objective === 'rarity' ? ' Best rarities: the most of the top rarity, then the next one, and so on.' : ''}{objective === 'filter' ? ' Uses the filter set below.' : ''}{!chance ? ` With a 0% extra chance no ${unit} is free, so every size gives the same ${unit}s: set your extra chance in the sandbox above.` : ''}{planning ? ' Working: large budgets take up to about 20 seconds.' : ''}</p>
-                {plan && !planLive && <p className="text-xs text-amber-400">The seed, level, progress or extra chance changed since this plan: find it again.</p>}
-                {planLive && <div className="space-y-3">
-                    <div className="space-y-1"><div className="text-xs text-text-secondary">Press, in this order ({plan.plan.length.toLocaleString()} summons):</div>
-                        <div className="flex flex-wrap gap-1">{runs(plan.plan).slice(0, 400).map((r, i) => <span key={i} className="rounded-md bg-accent-primary/10 border border-accent-primary/30 px-2 py-0.5 text-xs font-mono"><span className="text-text-muted">{i + 1}.</span> x{r.size}{r.count > 1 && <span className="text-text-muted"> ×{r.count}</span>}</span>)}{runs(plan.plan).length > 400 && <span className="text-xs text-text-muted">and {runs(plan.plan).length - 400} more steps: follow the list below.</span>}</div></div>
+                {seed && <p className="text-[11px] text-text-muted">With the seed known, every {unit} you add here is checked against it: add them as they come out, or use <b>Update seed</b> above when you skipped some.</p>}
+                {progressBar}
+                <details className="text-xs rounded-lg border border-border p-3" onToggle={e => { if ((e.target as HTMLDetailsElement).open) openManual(); }}>
+                    <summary className="cursor-pointer text-text-secondary">Already know the seed? Enter it by hand</summary>
+                    <div className="mt-2 space-y-2">
+                        <p className="text-text-muted">The seed of the next {unit} you summon, with your summon level and progress now. The list above is cleared.</p>
+                        <div className="flex flex-wrap items-end gap-2">
+                            <label className="block text-text-secondary space-y-1"><span>Next {unit} seed</span><input inputMode="numeric" value={manual.seed} onChange={e => setManual(m => ({ ...m, seed: e.target.value }))} placeholder="e.g. 12479719903022118749" className="w-56 bg-bg-input border border-border rounded-lg px-3 py-2 text-sm font-mono" /></label>
+                            <label className="block text-text-secondary space-y-1"><span>Summon level now</span><input type="number" min={1} max={maxLevel} value={manual.level} onChange={e => setManual(m => ({ ...m, level: e.target.value }))} className="w-20 bg-bg-input border border-border rounded-lg px-3 py-2 text-sm" /></label>
+                            <label className="block text-text-secondary space-y-1"><span>Level progress now</span><input type="number" min={0} value={manual.progress} onChange={e => setManual(m => ({ ...m, progress: e.target.value }))} className="w-24 bg-bg-input border border-border rounded-lg px-3 py-2 text-sm" /></label>
+                            <Button size="sm" disabled={!manualOk || busy} onClick={useManual}>Use this seed</Button>
+                        </div>
+                        {manual.seed.trim() !== '' && !manualSeedOk && <p className="text-red-400">A seed is a whole number from 0 to 18446744073709551615.</p>}
+                        {manual.level.trim() !== '' && !(manualLevel >= 1 && manualLevel <= maxLevel) && <p className="text-red-400">The summon level goes from 1 to {maxLevel}.</p>}
+                    </div>
+                </details>
+            </>}
+        </Card>
+
+        {seed && !timeline && <Card className="p-4 text-sm text-text-muted">Calculating the next {unit}s…</Card>}
+        {seed && timeline && <>
+            <Card className="p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">{section(2, `What ${unit} do you want?`)}{filterSet(filter) && <button onClick={() => setFilter(noFilter)} className="text-xs text-text-muted hover:text-text-primary">Clear</button>}</div>
+                <p className="text-xs text-text-muted">Optional. Pick a rarity, then a {unit}, then substats. It marks the {unit}s in the list and drives the plans below.</p>
+                <div className="space-y-1"><div className="text-[11px] uppercase tracking-wider text-text-muted">Rarity</div><div className="flex flex-wrap gap-1">{cfg.rarities.map((r, ri) => <button key={r} onClick={() => setFilter(f => ({ ...f, rarities: toggle(f.rarities, ri), ids: f.ids.filter(x => !x.startsWith(ri + ':') || !f.rarities.includes(ri)) }))} className={cn('px-2 py-1 rounded-md text-xs border', filter.rarities.includes(ri) ? 'border-accent-primary text-text-primary' : 'border-border text-text-muted')} style={filter.rarities.includes(ri) ? getRarityBgStyle(r) : undefined}>{r}</button>)}</div></div>
+                {filter.rarities.length > 0 && <div className="space-y-1"><div className="text-[11px] uppercase tracking-wider text-text-muted">{Unit} <span className="normal-case tracking-normal">{filter.ids.length ? '' : `(any of these rarities: pick some to narrow it)`}</span></div><div className="flex flex-wrap gap-1">{filter.rarities.flatMap(ri => cfg.lists[ri].map(id => { const key = ri + ':' + id; return <button key={key} title={petName(rarityName(ri), id)} onClick={() => setFilter(f => ({ ...f, ids: toggle(f.ids, key) }))} className={cn('rounded-lg border-2', filter.ids.includes(key) ? 'border-accent-primary' : 'border-transparent opacity-50 hover:opacity-100')}><PetIcon rarity={ri} id={id} size="w-8 h-8" /></button>; }))}</div></div>}
+                <div className="space-y-1"><div className="text-[11px] uppercase tracking-wider text-text-muted">Substats <span className="normal-case tracking-normal">(up to 2 chosen: it has them all; 3 or more: both of its substats are among them)</span></div><div className="flex flex-wrap gap-1">{STAT_IDS.map((_, k) => model.rollable.includes(k) && <button key={k} onClick={() => setFilter(f => ({ ...f, stats: f.stats.some(s => s.k === k) ? f.stats.filter(s => s.k !== k) : [...f.stats, { k }] }))} className={cn(chip, filter.stats.some(s => s.k === k) ? 'border-accent-primary bg-accent-primary/10 text-text-primary' : 'border-border text-text-muted')}>{statName(k)}</button>)}</div></div>
+                <label htmlFor={`${unit}-perfection`} className="block space-y-1 max-w-md"><span className="flex items-center justify-between text-xs"><span>Minimum perfection, every substat</span><b className="text-accent-primary">{filter.perfection ?? 0}%</b></span><input id={`${unit}-perfection`} type="range" min={0} max={99} step={1} value={filter.perfection ?? 0} onChange={e => setFilter(f => ({ ...f, perfection: Number(e.target.value) }))} className="w-full !h-auto !border-0 !bg-transparent accent-amber-500" /><span className="block text-[11px] text-text-muted">The value over the most that substat can roll, as in brackets next to each substat.</span></label>
+                <p className="text-xs text-text-secondary">{filterSet(filter) ? <><b>{matching.length.toLocaleString()}</b> of the next {all.length.toLocaleString()} {unit}s match.</> : `No filter: every ${unit} counts.`}</p>
+            </Card>
+
+            <Card className="p-4 space-y-3">
+                {section(3, 'Plan your summons')}
+                <p className="text-xs text-text-muted">The summon size decides which {unit}s come out as free extras, and that moves every {unit} after them. Mixing x{sizes.join(', x')} in the right order can give more, or better, {unit}s. Plans start from now ({nowText}) and assume the bulk sizes are unlocked.</p>
+                <SandboxPanel onReset={() => setSandboxChance(null)} fields={[{ key: 'extraChance', label: mount ? 'Extra mount chance' : 'Extra egg chance', value: chance, profileValue: profileChance, min: 0, ...treeLimits.personal(chanceNode), onChange: (v: number) => setSandboxChance(v) }]} />
+                {!chance && <p className="text-xs text-amber-400">With a 0% extra chance no {unit} is free, so every size gives the same {unit}s. Set your extra chance above.</p>}
+                <div className="grid gap-3 lg:grid-cols-2">
+                    <div className="rounded-xl border border-border p-3 space-y-3">
+                        <div className="flex items-center gap-2 font-semibold text-sm"><Route size={15} className="text-accent-primary" />Spend a budget</div>
+                        <div className="flex flex-wrap items-end gap-3">
+                            <label className="block text-xs text-text-secondary space-y-1"><span>{currencyName} you have</span><input type="number" min={0} value={currency} onChange={e => setCurrency(e.target.value)} placeholder="e.g. 5000" className="w-32 bg-bg-input border border-border rounded-lg px-3 py-2 text-sm" /></label>
+                            <div className="space-y-1"><span className="block text-xs text-text-secondary">Aim for</span><div className="flex flex-wrap gap-1">{([['count', `Most ${unit}s`], ['rarity', 'Best rarities'], ['filter', 'Most that match']] as [Objective, string][]).map(([k, label]) => <button key={k} disabled={k === 'filter' && !filterSet(filter)} title={k === 'filter' && !filterSet(filter) ? 'Set what you want in step 2 first' : undefined} onClick={() => setObjective(k)} className={cn(chip, objective === k ? 'border-accent-primary bg-accent-primary/10 text-text-primary' : 'border-border text-text-muted', 'disabled:opacity-30')}>{label}</button>)}</div></div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                            {planning ? <Button size="sm" variant="secondary" onClick={() => { planWorker.current?.terminate(); planWorker.current = null; setPlanning(false); }}><StopCircle size={14} className="mr-1" />Stop</Button>
+                                : <Button size="sm" disabled={!budgetUnits || (objective === 'filter' && !filterSet(filter))} onClick={findPlan}><Route size={14} className="mr-1" />Find the best plan</Button>}
+                            <span className="text-[11px] text-text-muted">{budgetUnits ? `${budgetUnits.toLocaleString()} paid ${unit}s${budgetUnits === PLAN_MAX ? ' (the most it plans at once)' : ''}.` : `Enter your ${currencyName}.`}{costReduction ? ` Cost reduction ${(costReduction * 100).toFixed(2).replace(/\.?0+$/, '')}% from your trees.` : ''}{planning ? ' Large budgets take up to about 20 seconds.' : ''}</span>
+                        </div>
+                        {objective === 'rarity' && <p className="text-[11px] text-text-muted">Best rarities: the most of the top rarity, then the next one, and so on.</p>}
+                        {plan && !planLive && <p className="text-xs text-amber-400">The seed, level, progress or extra chance changed since this plan: find it again.</p>}
+                    </div>
+                    <div className="rounded-xl border border-border p-3 space-y-3">
+                        <div className="flex items-center gap-2 font-semibold text-sm"><Target size={15} className="text-accent-primary" />Get one {unit} for the least {currencyName}</div>
+                        <p className="text-[11px] text-text-muted">The first {unit} that matches step 2, paid or free extra, and the order of sizes that reaches it cheapest.</p>
+                        <div className="flex flex-wrap items-end gap-3">
+                            <label className="block text-xs text-text-secondary space-y-1"><span>Look up to ({unit}s ahead)</span><input type="number" min={1} max={HUNT_MAX} value={horizon} onChange={e => setHorizon(e.target.value)} className="w-32 bg-bg-input border border-border rounded-lg px-3 py-2 text-sm" /></label>
+                            {hunting ? <Button size="sm" variant="secondary" onClick={() => { planWorker.current?.terminate(); planWorker.current = null; setHunting(false); }}><StopCircle size={14} className="mr-1" />Stop</Button>
+                                : <Button size="sm" disabled={!filterSet(filter) || !pricing.batches.length} onClick={findOne}><Search size={14} className="mr-1" />Find the cheapest way</Button>}
+                        </div>
+                        {!filterSet(filter) && <p className="text-[11px] text-amber-400">Set what you want in step 2 first.</p>}
+                        {hunt && !huntLive && <p className="text-xs text-amber-400">The seed, level, progress, extra chance or filter changed since this search: search again.</p>}
+                        {huntLive && !hunt.found && <p className="text-xs text-text-secondary">No {unit} matching in the next {hunt.horizon.toLocaleString()} {unit}s. Look further or widen step 2.</p>}
+                    </div>
+                </div>
+                {planLive && <div className="rounded-xl border border-accent-primary/30 p-3 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2"><div className="font-semibold text-sm">The best plan: {plan.plan.length.toLocaleString()} summons</div><Button size="sm" variant={route === 'plan' ? 'secondary' : 'primary'} onClick={() => setRoute(route === 'plan' ? null : 'plan')}>{route === 'plan' ? 'Stop following' : 'Follow this plan'}</Button></div>
+                    <div className="flex flex-wrap gap-1">{runs(plan.plan).slice(0, 400).map((r, i) => <span key={i} className="rounded-md bg-accent-primary/10 border border-accent-primary/30 px-2 py-0.5 text-xs font-mono"><span className="text-text-muted">{i + 1}.</span> x{r.size}{r.count > 1 && <span className="text-text-muted"> ×{r.count}</span>}</span>)}{runs(plan.plan).length > 400 && <span className="text-xs text-text-muted">and {runs(plan.plan).length - 400} more steps.</span>}</div>
                     <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                         <Totals t={plan.totals} label="This plan" cost={planCost(plan.plan)} />
                         {plan.baselines.map((b: any) => <Totals key={b.size} t={b.totals} label={`Always x${b.size}${b.plan.some((x: number) => x !== b.size) ? ', the rest smaller' : ''}`} cost={planCost(b.plan)} />)}
                     </div>
-                    <label className="text-xs flex items-center gap-2"><input type="checkbox" checked={route === 'plan'} onChange={e => setRoute(e.target.checked ? 'plan' : null)} />Show the list below as summoned with this plan, with a step-by-step guide</label>
                 </div>}
-                <details className="text-xs rounded-xl border border-border p-3" open={!!hunt}>
-                    <summary className="cursor-pointer font-semibold text-text-secondary">Advanced: the cheapest way to one {unit}</summary>
-                    <div className="space-y-3 mt-3">
-                        <p className="text-text-muted">Searches the summons ahead for the first {unit} that matches the filter of the list below (a rarity, one {unit}, substats at least a value), paid or free extra, and the order of sizes that gets it for the least {currencyName}. Every {unit} on the way still comes out: the sizes only choose which seeds are paid and which are free, so a {unit} far ahead stays far ahead. Exact for the seed, level, progress and extra chance above.</p>
-                        <div className="flex flex-wrap items-end gap-3">
-                            <label className="block text-text-secondary space-y-1"><span>Look up to ({unit}s ahead)</span><input type="number" min={1} max={HUNT_MAX} value={horizon} onChange={e => setHorizon(e.target.value)} className="w-32 bg-bg-input border border-border rounded-lg px-3 py-2 text-sm" /></label>
-                            {hunting ? <Button size="sm" variant="secondary" onClick={() => { planWorker.current?.terminate(); planWorker.current = null; setHunting(false); }}><StopCircle size={14} className="mr-1" />Stop</Button>
-                                : <Button size="sm" disabled={!filterSet(filter) || !pricing.batches.length} onClick={findOne}><Search size={14} className="mr-1" />Find the cheapest way</Button>}
-                            {!filterSet(filter) && <span className="text-text-muted">Set the filter below first.</span>}
-                        </div>
-                        {hunt && !huntLive && <p className="text-amber-400">The seed, level, progress, extra chance or filter changed since this search: search again.</p>}
-                        {huntLive && !hunt.found && <p className="text-text-secondary">No {unit} matching the filter in the next {hunt.horizon.toLocaleString()} {unit}s. Look further or widen the filter.</p>}
-                        {huntLive && hunt.found && <div className="space-y-3">
-                            <div className="flex flex-wrap items-center gap-3 rounded-lg bg-bg-input p-2">
-                                <PetIcon rarity={hunt.hit.unit.rarity} id={hunt.hit.unit.id} size="w-10 h-10" />
-                                <div className="min-w-[9rem]"><div className="text-sm font-semibold">{petName(rarityName(hunt.hit.unit.rarity), hunt.hit.unit.id)}</div><div className="text-[11px] text-text-muted">{rarityName(hunt.hit.unit.rarity)} · {unit} +{(hunt.hit.pos + 1).toLocaleString()} from now{hunt.hit.free ? ', as a free extra' : ', paid'} · number {(hunt.hit.index + 1).toLocaleString()} in the last summon</div></div>
-                                <Stats stats={hunt.hit.unit.stats} />
-                            </div>
-                            <div className="text-text-secondary"><b>{hunt.cost.toLocaleString()} {currencyName}</b> in {hunt.presses.toLocaleString()} summon{hunt.presses === 1 ? '' : 's'}. Press, in this order:</div>
-                            <div className="flex flex-wrap gap-1">{runs(hunt.path).slice(0, 400).map((r, i) => <span key={i} className="rounded-md bg-accent-primary/10 border border-accent-primary/30 px-2 py-0.5 font-mono"><span className="text-text-muted">{i + 1}.</span> x{r.size}{r.count > 1 && <span className="text-text-muted"> ×{r.count}</span>}</span>)}{runs(hunt.path).length > 400 && <span className="text-text-muted">and {runs(hunt.path).length - 400} more steps: follow the list below.</span>}</div>
-                            <div className="flex flex-wrap gap-2">{hunt.baselines.map((b: any) => <span key={b.size} className="rounded-lg bg-bg-input px-2 py-1">Always x{b.size}: {b.cost == null ? 'not within reach' : `${b.cost.toLocaleString()} ${currencyName}, ${b.presses.toLocaleString()} summon${b.presses === 1 ? '' : 's'}`}</span>)}</div>
-                            <label className="flex items-center gap-2"><input type="checkbox" checked={route === 'hunt'} onChange={e => setRoute(e.target.checked ? 'hunt' : null)} />Show the list below as summoned this way, with a step-by-step guide</label>
-                        </div>}
+                {huntLive && hunt.found && <div className="rounded-xl border border-accent-primary/30 p-3 space-y-3 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2"><div className="font-semibold text-sm">The cheapest way: {hunt.cost.toLocaleString()} {currencyName} in {hunt.presses.toLocaleString()} summon{hunt.presses === 1 ? '' : 's'}</div><Button size="sm" variant={route === 'hunt' ? 'secondary' : 'primary'} onClick={() => setRoute(route === 'hunt' ? null : 'hunt')}>{route === 'hunt' ? 'Stop following' : 'Follow this way'}</Button></div>
+                    <div className="flex flex-wrap items-center gap-3 rounded-lg bg-bg-input p-2">
+                        <PetIcon rarity={hunt.hit.unit.rarity} id={hunt.hit.unit.id} size="w-10 h-10" />
+                        <div className="min-w-[9rem]"><div className="text-sm font-semibold">{petName(rarityName(hunt.hit.unit.rarity), hunt.hit.unit.id)}</div><div className="text-[11px] text-text-muted">{rarityName(hunt.hit.unit.rarity)} · {unit} +{(hunt.hit.pos + 1).toLocaleString()} from now{hunt.hit.free ? ', as a free extra' : ', paid'} · number {(hunt.hit.index + 1).toLocaleString()} in the last summon</div></div>
+                        <Stats stats={hunt.hit.unit.stats} />
                     </div>
-                </details>
+                    <div className="flex flex-wrap gap-1">{runs(hunt.path).slice(0, 400).map((r, i) => <span key={i} className="rounded-md bg-accent-primary/10 border border-accent-primary/30 px-2 py-0.5 font-mono"><span className="text-text-muted">{i + 1}.</span> x{r.size}{r.count > 1 && <span className="text-text-muted"> ×{r.count}</span>}</span>)}{runs(hunt.path).length > 400 && <span className="text-text-muted">and {runs(hunt.path).length - 400} more steps.</span>}</div>
+                    <div className="flex flex-wrap gap-2">{hunt.baselines.map((b: any) => <span key={b.size} className="rounded-lg bg-bg-input px-2 py-1">Always x{b.size}: {b.cost == null ? 'not within reach' : `${b.cost.toLocaleString()} ${currencyName}, ${b.presses.toLocaleString()} summon${b.presses === 1 ? '' : 's'}`}</span>)}</div>
+                </div>}
             </Card>
             {following && steps.length > 0 && (() => {
                 const done = wizStep >= steps.length, step = steps[Math.min(wizStep, steps.length - 1)];
@@ -527,27 +565,32 @@ export function PetPredictor({ model, kind = 'pet', catchup = false, onDone }: {
                 </>;
             })()}
             <Card className="p-4 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">{mount ? 'Next mounts you summon' : 'Next eggs you summon'}</h2><Button variant="secondary" size="sm" disabled={!listed.length} onClick={exportCsv}><Download size={15} className="mr-1" />Export CSV ({listed.length.toLocaleString()})</Button></div>
-                <p className="text-xs text-text-muted">In summon order from level {now.level + 1} with {now.progress} progress (after the {eggs.length} entered), {following ? `summoning with the ${route === 'hunt' ? 'way to one ' + unit : 'plan'} above, then x${batchSize}` : `summoning x${batchSize} at a time`}, with a {(chance * 100).toFixed(2).replace(/\.?0+$/, '')}% extra chance. Free extras come right after the paid {unit}s of their summon. The level goes up as you summon, so later rows use the new chances. A different summon size or extra chance changes which {unit}s are free and every row after them. Raise "{mount ? 'Mounts' : 'Eggs'} to forecast" above to look further.{following ? ` The ${route === 'hunt' ? 'way' : 'plan'} you follow is always listed to its end (${forecastCount.toLocaleString()} ${unit}s).` : ''}</p>
-                <div className="rounded-xl border border-border p-3 space-y-2">
-                    <div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold flex items-center gap-1"><Filter size={13} />Filter</span>{filterSet(filter) && <button onClick={() => setFilter(noFilter)} className="text-xs text-text-muted hover:text-text-primary">Clear</button>}</div>
-                    <div className="flex flex-wrap gap-1">{cfg.rarities.map((r, ri) => <button key={r} onClick={() => setFilter(f => ({ ...f, rarities: toggle(f.rarities, ri), ids: f.ids.filter(x => !x.startsWith(ri + ':') || !f.rarities.includes(ri)) }))} className={cn('px-2 py-1 rounded-md text-xs border', filter.rarities.includes(ri) ? 'border-accent-primary text-text-primary' : 'border-transparent text-text-muted')} style={filter.rarities.includes(ri) ? getRarityBgStyle(r) : undefined}>{r}</button>)}</div>
-                    {filter.rarities.length > 0 && <div className="flex flex-wrap gap-1">{filter.rarities.flatMap(ri => cfg.lists[ri].map(id => { const key = ri + ':' + id; return <button key={key} title={petName(rarityName(ri), id)} onClick={() => setFilter(f => ({ ...f, ids: toggle(f.ids, key) }))} className={cn('rounded-lg border-2', filter.ids.includes(key) ? 'border-accent-primary' : 'border-transparent opacity-50 hover:opacity-100')}><PetIcon rarity={ri} id={id} size="w-8 h-8" /></button>; }))}<span className="self-center text-[11px] text-text-muted ml-1">{filter.ids.length ? '' : `Any ${unit} of these rarities: pick some to narrow it.`}</span></div>}
-                    <div className="flex flex-wrap gap-1">{STAT_IDS.map((_, k) => model.rollable.includes(k) && <button key={k} onClick={() => setFilter(f => ({ ...f, stats: f.stats.some(s => s.k === k) ? f.stats.filter(s => s.k !== k) : [...f.stats, { k }] }))} className={cn(chip, filter.stats.some(s => s.k === k) ? 'border-accent-primary bg-accent-primary/10 text-text-primary' : 'border-border text-text-muted')}>{statName(k)}</button>)}</div>
-                                        <label htmlFor={`${unit}-perfection`} className="block space-y-1"><span className="flex items-center justify-between text-xs"><span>Minimum perfection, every substat</span><b className="text-accent-primary">{filter.perfection ?? 0}%</b></span><input id={`${unit}-perfection`} type="range" min={0} max={99} step={1} value={filter.perfection ?? 0} onChange={e => setFilter(f => ({ ...f, perfection: Number(e.target.value) }))} className="w-full !h-auto !border-0 !bg-transparent accent-amber-500" /><span className="block text-[11px] text-text-muted">Perfection is the value over the most that substat can roll, as in brackets next to each substat.</span></label>
-                    <p className="text-[11px] text-text-muted">{filterSet(filter) ? `${listed.length.toLocaleString()} of ${timeline.future.length.toLocaleString()} ${unit}s match.` : `Showing all ${timeline.future.length.toLocaleString()} ${unit}s.`} Substats, order does not matter: up to 2 chosen, the {unit} has them all; 3 or more, every substat of the {unit} is among them. The perfection applies to every substat of the {unit}.</p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    {section(4, `Next ${unit}s you summon`)}
+                    <div className="flex flex-wrap gap-2">
+                        <Button variant="secondary" size="sm" disabled={!all.length} onClick={() => exportCsv(all, 'all')}><Download size={15} className="mr-1" />CSV, all ({all.length.toLocaleString()})</Button>
+                        {filterSet(filter) && <Button variant="secondary" size="sm" disabled={!matching.length} onClick={() => exportCsv(matching, 'matching')}><Download size={15} className="mr-1" />CSV, matching ({matching.length.toLocaleString()})</Button>}
+                    </div>
                 </div>
-                <div className="space-y-1">{listed.slice(0, page * PAGE).map((f: any, i: number) => <div key={f.n}>
-                    {(i === 0 || listed[i - 1].batch !== f.batch) && <div className="mt-2 mb-1 text-[10px] font-bold uppercase tracking-wider text-text-muted">Summon {f.batch} · x{sizeOf(f.batch)} · level {f.level}</div>}
-                    <div className="flex flex-wrap items-center gap-3 rounded-lg bg-bg-input p-2">
+                <div className="flex flex-wrap items-end gap-3">
+                    <Select label={following ? 'Summon size after the route' : 'Summon size'} value={batchSize} onChange={setBatch}>{sizes.map(n => <option key={n} value={n}>x{n}</option>)}</Select>
+                    <label className="block text-xs text-text-secondary space-y-1"><span>{Unit}s to forecast</span><input type="number" min={1} max={AHEAD_MAX} value={ahead} onChange={e => setAhead(e.target.value)} className="w-28 bg-bg-input border border-border rounded-lg px-3 py-2 text-sm" /></label>
+                    {filterSet(filter) && <label className="flex items-center gap-2 pb-2 text-xs"><input type="checkbox" checked={onlyMatches} onChange={e => setOnlyMatches(e.target.checked)} />Only the ones that match step 2</label>}
+                </div>
+                <p className="text-xs text-text-muted">From now, {following ? `following the ${route === 'hunt' ? 'cheapest way' : 'plan'} (always listed to its end), then x${batchSize}` : `summoning x${batchSize} at a time`}, with a {(chance * 100).toFixed(2).replace(/\.?0+$/, '')}% extra chance. Free extras come right after the paid {unit}s of their summon. The CSV has every {unit} forecast here{following ? ', with the step of the route each one comes from' : ''}.</p>
+                <div className="space-y-1">{listed.slice(0, page * PAGE).map((f: any, i: number) => { const multi = sizeOf(f.batch) > 1, st = stepOf(f.batch); return <div key={f.n}>
+                    {multi && (i === 0 || listed[i - 1].batch !== f.batch) && <div className="mt-2 mb-1 text-[10px] font-bold uppercase tracking-wider text-text-muted">{st != null && <span className="text-accent-primary">Step {st} · </span>}Summon {f.batch} · x{sizeOf(f.batch)} · level {f.level}</div>}
+                    <div className={cn('flex flex-wrap items-center gap-3 rounded-lg bg-bg-input p-2', !onlyMatches && isMatch(f) && 'ring-2 ring-accent-primary')}>
                         <span className="text-xs text-text-muted w-12">+{f.n}</span>
                         <PetIcon rarity={f.rarity} id={f.id} size="w-8 h-8" />
-                        <div className="min-w-[9rem]"><div className="text-sm font-semibold">{petName(rarityName(f.rarity), f.id)}</div><div className="text-[11px] text-text-muted">{rarityName(f.rarity)}{f.free && <span className="text-accent-primary"> · free extra</span>}{!mount && ` · hatch ${hours(hatchTime(f.rarity))}`}</div></div>
+                        <div className="min-w-[9rem]"><div className="text-sm font-semibold">{petName(rarityName(f.rarity), f.id)}</div><div className="text-[11px] text-text-muted">{rarityName(f.rarity)}{f.free && <span className="text-accent-primary"> · free extra</span>}{!multi && ` · ${st != null ? `step ${st}, ` : ''}summon ${f.batch}, level ${f.level}`}{!mount && ` · hatch ${hours(hatchTime(f.rarity))}`}</div></div>
                         <Stats stats={f.stats} />
                     </div>
-                </div>)}</div>
+                </div>; })}</div>
+                {!listed.length && <p className="text-sm text-text-muted">No {unit} in the forecast matches step 2. Forecast more {unit}s or widen it.</p>}
                 {listed.length > page * PAGE && <Button variant="secondary" size="sm" onClick={() => setPage(n => n + 1)}>Show {Math.min(PAGE, listed.length - page * PAGE)} more ({(listed.length - page * PAGE).toLocaleString()} left)</Button>}
             </Card>
+        </>}
         </>}
     </div>;
 }
