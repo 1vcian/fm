@@ -234,3 +234,47 @@ function summonPlan(data) {
  const fixed = size => { const list = []; let left = K; for (const b of sizes) if (b <= size) while (left >= b) { list.push(b); left -= b; } return list; };
  return { kind: 'plan-done', plan, totals: totals(plan), filtered: !!filter, baselines: sizes.map(b => ({ size: b, plan: fixed(b), totals: totals(fixed(b)) })) };
 }
+// The cheapest way to the first unit that matches a filter. Positions only move forward, so the states (the position a
+// summon starts at) form a DAG, walked in position order: cost[p] is the least currency that ends a summon at p. A summon
+// of size b from p either holds a match (a paid unit in p..p+b-1 or a free extra after them) and ends the search, or
+// leads to p+b+extras. Ties go to fewer summons. A state is skipped once even its cheapest possible way on (every unit
+// costs at least one more summon) cannot beat the best match found.
+// prices = [{ units, cost }] as the game charges each size.
+function summonHunt(data) {
+ const cfg = petConfig(data.pets), o = forecastOptions(data, cfg), H = integer(Number(data.horizon), 1, 200000, 'Units to look ahead');
+ const prices = (data.prices ?? []).map(x => ({ units: Number(x.units), cost: Number(x.cost) })).filter(x => Number.isInteger(x.units) && x.units > 0 && x.cost > 0).sort((a, b) => b.units - a.units);
+ if (!prices.some(x => x.units === 1)) throw Error('Summon prices must include size 1.');
+ const filter = data.filter;
+ if (!filter || !(filter.rarities?.length || filter.ids?.length || filter.stats?.length)) throw Error('Set a filter first.');
+ const N = H + prices[0].units * 2 + 2, start = BigInt(data.seed), chance = Math.round(o.chance * 1e6);
+ const free = new Uint8Array(N), F = new Int32Array(N + 1), level = new Int32Array(N);
+ { let l = o.level, pr = o.progress; for (let p = 0; p < N; p++) { level[p] = l; free[p] = Math.floor(new NativePCG(BigInt.asUintN(64, start + BigInt(p))).uint() * 1000000 / 4294967296) < chance ? 1 : 0; F[p + 1] = F[p] + free[p]; pr++; const need = cfg.required?.[l + 1]; if (l + 1 < cfg.levels.length && need && pr >= need) { pr -= need; l++; } } }
+ // Matches computed on demand: the rarity first, the unit only when the rarity can match.
+ const memo = [new Map(), new Map()];
+ const unitAt = (p, isFree) => { const seed = BigInt.asUintN(64, start + BigInt(p)), r = eggRarity(seed, cfg, level[p], !isFree); return filter.rarities?.length && !filter.rarities.includes(r) ? null : petHatch(seed, cfg, r, unitPrefix(cfg, isFree)); };
+ const matchAt = (p, isFree) => { const m = memo[isFree ? 1 : 0]; if (!m.has(p)) { const u = unitAt(p, isFree); m.set(p, u && unitMatches(u, filter) ? u : null); } return m.get(p); };
+ const firstMatch = (p, b) => { for (let i = 0; i < b; i++) if (p + i < H && matchAt(p + i, false)) return { pos: p + i, free: false, index: i }; const ex = F[p + b] - F[p]; for (let i = 0; i < ex; i++) if (p + b + i < H && matchAt(p + b + i, true)) return { pos: p + b + i, free: true, index: b + i }; return null; };
+ const cost = new Float64Array(N).fill(Infinity), presses = new Int32Array(N), from = new Int32Array(N).fill(-1), size = new Int32Array(N);
+ const minUnit = Math.min(...prices.map(x => x.cost));
+ cost[0] = 0; let best = null;
+ for (let p = 0; p < H; p++) {
+  if (cost[p] === Infinity) continue;
+  if (best && cost[p] + minUnit > best.cost) continue;
+  for (const { units: b, cost: c } of prices) {
+   const total = cost[p] + c, n = presses[p] + 1, hit = firstMatch(p, b);
+   if (hit) { if (!best || total < best.cost || (total === best.cost && n < best.presses)) best = { cost: total, presses: n, at: p, size: b, hit }; continue; }
+   const q = p + b + F[p + b] - F[p];
+   if (q < N && (total < cost[q] || (total === cost[q] && n < presses[q]))) { cost[q] = total; presses[q] = n; from[q] = p; size[q] = b; }
+  }
+ }
+ const fixed = b => { // Always size b (falling back to nothing else): the first match and what it costs.
+  const price = prices.find(x => x.units === b); let p = 0, spent = 0, n = 0;
+  while (p < H) { spent += price.cost; n++; const hit = firstMatch(p, b); if (hit) return { size: b, cost: spent, presses: n, hit: { ...hit, unit: matchAt(hit.pos, hit.free) } }; p += b + F[p + b] - F[p]; }
+  return { size: b, cost: null };
+ };
+ const baselines = prices.map(x => fixed(x.units));
+ if (!best) return { kind: 'hunt-done', found: false, horizon: H, baselines };
+ const path = [best.size]; for (let p = best.at; p > 0; p = from[p]) path.push(size[p]);
+ path.reverse();
+ return { kind: 'hunt-done', found: true, horizon: H, path, cost: best.cost, presses: best.presses, hit: { ...best.hit, unit: matchAt(best.hit.pos, best.hit.free) }, baselines };
+}

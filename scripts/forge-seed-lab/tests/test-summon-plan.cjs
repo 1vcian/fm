@@ -31,3 +31,57 @@ const big = a.summonPlan({ ...base, units: 2000, sizes: summon.PossibleSummonCou
 for (const b of big.baselines) assert.ok(big.totals.units >= b.totals.units);
 console.log('PASS: plan optimal over', all.length, 'sequences for 3 objectives; replay matches; 2000 units:', big.totals.units, 'vs', big.baselines.map(b => 'x' + b.size + ' ' + b.totals.units).join(', '));
 { const t = Date.now(), r = a.summonPlan({ ...base, units: 20000, sizes: summon.PossibleSummonCount, objective: 'filter', filter }); console.log('20000 units with a filter:', ((Date.now() - t) / 1000).toFixed(1), 's,', r.plan.length, 'summons,', r.totals.matches, 'matches vs x50', r.baselines[0].totals.matches); }
+// The cheapest way to the first match, against every sequence of sizes over a 30-unit horizon. The targets are units
+// taken from the forecast (one exact unit and substat each), paid or free, so the first match is near.
+vm.runInContext('globalThis.api.summonHunt=summonHunt;globalThis.api.batchFrom=(seed,cfg,st,b,chance)=>{let {p,level,progress}=st;const out=[],c=Math.round(chance*1e6);const unit=free=>{const sd=BigInt.asUintN(64,BigInt(seed)+BigInt(p));const r=eggRarity(sd,cfg,level,!free);out.push({pos:p,...petHatch(sd,cfg,r,unitPrefix(cfg,free))});p++;progress++;const need=cfg.required?.[level+1];if(level+1<cfg.levels.length&&need&&progress>=need){progress-=need;level++;}};let ex=0;for(let i=0;i<b;i++){if(Math.floor(new NativePCG(BigInt.asUintN(64,BigInt(seed)+BigInt(p))).uint()*1000000/4294967296)<c)ex++;unit(false);}for(let i=0;i<ex;i++)unit(true);return {units:out,state:{p,level,progress}};};', context);
+const prices = [{ units: 1, cost: 50 }, { units: 3, cost: 140 }, { units: 5, cost: 230 }], H = 30;
+let checked = 0;
+for (const [seed, take] of [['123456789', 9], ['987654321', 14], ['42', 20], ['77', 6], ['5', 17], ['31337', 25]]) {
+ const ref = a.summonForecast(seed, pets, { level: base.level, progress: base.progress, chance: base.chance, batch: checked % 2 ? 5 : 1, ahead: take + 1 })[take];
+ const filter = { ids: [ref.rarity + ':' + ref.id], stats: [{ k: ref.stats[0].k, min: ref.stats[0].percent }] };
+ const r = a.summonHunt({ ...base, seed, horizon: H, prices, filter });
+ let top = null;
+ (function walk(st, spent, list) {
+  if (top && spent > top.cost) return;
+  for (const { units: b, cost } of prices) {
+   const { units, state } = a.batchFrom(seed, pets, st, b, base.chance), total = spent + cost, next = [...list, b];
+   const hit = units.find(u => u.pos < H && a.unitMatches(u, filter));
+   if (hit) { if (!top || total < top.cost || (total === top.cost && next.length < top.presses)) top = { cost: total, presses: next.length, pos: hit.pos }; continue; }
+   if (state.p < H) walk(state, total, next);
+  }
+ })({ p: 0, level: base.level, progress: base.progress }, 0, []);
+ assert.ok(r.found && top, 'match within reach for seed ' + seed);
+ assert.equal(r.cost, top.cost, seed + ' cost'); assert.equal(r.presses, top.presses, seed + ' presses');
+ // Replaying the path ends on a match in its last summon, at the position reported.
+ let st = { p: 0, level: base.level, progress: base.progress }, last = null;
+ for (const b of r.path) { const x = a.batchFrom(seed, pets, st, b, base.chance); st = x.state; last = x.units; }
+ assert.equal(last.find(u => a.unitMatches(u, filter))?.pos, r.hit.pos, seed + ' path');
+ for (const b of r.baselines) if (b.cost != null) assert.ok(r.cost <= b.cost);
+ checked++; console.log('hunt', seed, 'cost', r.cost, 'presses', r.presses, 'at +' + (r.hit.pos + 1), r.hit.free ? 'free' : 'paid', '| always:', r.baselines.map(b => 'x' + b.size + ' ' + (b.cost ?? 'none')).join(', '));
+}
+// Random seeds, extra chances, levels, prices and targets (a unit at a random position, paid or free, or a whole rarity).
+// Every failing case prints its inputs so it can be replayed.
+const crypto = require('node:crypto'), CASES = Number(process.env.HUNT_CASES || 60);
+for (let c = 0; c < CASES; c++) {
+ const seed = String(crypto.randomBytes(8).readBigUInt64LE()), chance = [0, 0.05, 0.2, 0.35, 0.6][c % 5], level = crypto.randomInt(0, pets.levels.length - 1);
+ const unitPrice = crypto.randomInt(30, 60), cut = [0, 0.05, 0.25][c % 3], H2 = 26;
+ const pr = [{ units: 1, cost: Math.round(unitPrice * (1 - cut)) }, { units: 3, cost: Math.round(unitPrice * 3 * (1 - cut * 1.1)) }, { units: 5, cost: Math.round(unitPrice * 5 * (1 - cut * 1.2)) }];
+ const opts = { pets, seed, level, progress: 0, chance };
+ const ref = a.summonForecast(seed, pets, { level, progress: 0, chance, batch: [1, 3, 5][c % 3], ahead: 25 })[crypto.randomInt(0, 20)];
+ const filter = c % 4 === 3 ? { rarities: [ref.rarity] } : { ids: [ref.rarity + ':' + ref.id], stats: [{ k: ref.stats[0].k, min: ref.stats[0].percent }] };
+ const r = a.summonHunt({ ...opts, horizon: H2, prices: pr, filter });
+ let top = null;
+ (function walk(st, spent, n) {
+  if (top && spent > top.cost) return;
+  for (const { units: b, cost } of pr) {
+   const { units, state } = a.batchFrom(seed, pets, st, b, chance), total = spent + cost;
+   if (units.some(u => u.pos < H2 && a.unitMatches(u, filter))) { if (!top || total < top.cost || (total === top.cost && n + 1 < top.presses)) top = { cost: total, presses: n + 1 }; continue; }
+   if (state.p < H2) walk(state, total, n + 1);
+  }
+ })({ p: 0, level, progress: 0 }, 0, 0);
+ const info = JSON.stringify({ seed, chance, level, prices: pr, filter });
+ assert.equal(!!r.found, !!top, 'found ' + info);
+ if (top) { assert.equal(r.cost, top.cost, 'cost ' + info); assert.equal(r.presses, top.presses, 'presses ' + info); }
+ checked++;
+}
+console.log('PASS: cheapest way to the first match equals the best of every sequence in', checked, 'cases (' + CASES + ' random)');

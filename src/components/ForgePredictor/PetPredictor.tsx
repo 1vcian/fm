@@ -25,12 +25,14 @@ type Status = 'hatched' | 'egg' | 'free' | 'skip';
 type PetEgg = { rarity: number; status: Status; id: number | ''; stats: { k: string; percent: string }[] };
 /** Forecast length cap: every row is built in the worker and kept in memory for the CSV. */
 const AHEAD_MAX = 100000;
-type Saved = { eggs: PetEgg[]; level: string; ascension: string; seed?: string; progress?: string; batch?: string; ahead?: string; filter?: UnitFilter; currency?: string; objective?: Objective };
+type Saved = { eggs: PetEgg[]; level: string; ascension: string; seed?: string; progress?: string; batch?: string; ahead?: string; filter?: UnitFilter; currency?: string; objective?: Objective; horizon?: string };
 /** A unit matches every part that is set: one of the rarities, one of the units, every substat at least that value. */
 type UnitFilter = { rarities: number[]; ids: string[]; stats: { k: number; min: string }[] };
 type Objective = 'count' | 'rarity' | 'filter';
 /** Plan budget cap in paid units: the planner keeps one row of states per paid unit. */
 const PLAN_MAX = 20000;
+/** How far the search for one unit looks, in units after the next seed. */
+const HUNT_MAX = 200000;
 const PAGE = 100;
 const noFilter: UnitFilter = { rarities: [], ids: [], stats: [] };
 const filterSet = (f: UnitFilter) => f.rarities.length > 0 || f.ids.length > 0 || f.stats.length > 0;
@@ -81,10 +83,13 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
     const [filter, setFilter] = useState<UnitFilter>(saved?.filter ?? noFilter), [page, setPage] = useState(1);
     const [currency, setCurrency] = useState(saved?.currency ?? ''), [objective, setObjective] = useState<Objective>(saved?.objective ?? 'count');
     // The plan found and the state it was found for: it only applies while the next seed, level, progress and chance are the same.
-    const [plan, setPlan] = useState<any>(null), [follow, setFollow] = useState(false), [planning, setPlanning] = useState(false);
+    const [plan, setPlan] = useState<any>(null), [route, setRoute] = useState<'plan' | 'hunt' | null>(null), [planning, setPlanning] = useState(false);
+    // The cheapest way to the first unit that matches the filter, and how far it looks.
+    const [hunt, setHunt] = useState<any>(null), [hunting, setHunting] = useState(false), [horizon, setHorizon] = useState(saved?.horizon ?? '20000');
+    const huntUnits = Math.min(HUNT_MAX, Math.max(1, Math.floor(Number(horizon) || 0) || 1));
     const worker = useRef<Worker | null>(null), planWorker = useRef<Worker | null>(null);
     useEffect(() => () => { worker.current?.terminate(); planWorker.current?.terminate(); }, []);
-    useEffect(() => store(STORAGE, { eggs, level, ascension, seed, progress: summonProgress, batch, ahead, filter, currency, objective }), [STORAGE, eggs, level, ascension, seed, summonProgress, batch, ahead, filter, currency, objective]);
+    useEffect(() => store(STORAGE, { eggs, level, ascension, seed, progress: summonProgress, batch, ahead, filter, currency, objective, horizon }), [STORAGE, eggs, level, ascension, seed, summonProgress, batch, ahead, filter, currency, objective, horizon]);
     useEffect(() => setPage(1), [filter, timeline]);
 
     // Rarities in PetLibrary order; pets of each rarity in config order (the Choice list of the hatch).
@@ -115,7 +120,9 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
     const planCost = (list: number[]) => list.reduce((sum, b) => sum + (pricing.batches.find(x => x.units === b)?.cost ?? 0), 0);
     const nextSeed = seed ? String(BigInt.asUintN(64, BigInt(seed) + BigInt(eggs.length))) : '';
     const planKey = JSON.stringify([nextSeed, levelIndex, summonProgress, chance, ascension]);
-    const planLive = plan && plan.key === planKey, following = follow && planLive;
+    const planLive = plan && plan.key === planKey, huntLive = hunt && hunt.key === planKey && hunt.filterKey === JSON.stringify(filter);
+    // The sizes the list follows: the plan or the way to one unit; after them it goes on at the summon size above.
+    const routeSizes: number[] | undefined = route === 'plan' && planLive ? plan.plan : route === 'hunt' && huntLive && hunt.found ? hunt.path : undefined, following = !!routeSizes;
     const statCount = (rarity: number) => !cfg ? 0 : cfg.ascended ? cfg.counts[cfg.counts.length - 1] : cfg.counts[rarity];
     const sprite = (rarity: number, id: number) => {
         const name = cfg?.rarities[rarity], entry = Object.entries<any>(spriteMapping?.[mount ? 'mounts' : 'pets']?.mapping ?? {}).find(([, v]) => v.rarity === name && v.id === id);
@@ -135,7 +142,7 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
     const complete = (e: PetEgg) => shown(e) && e.stats.filter(s => s.k !== '' && /^\d+(?:[.,]\d{1,4})?$/.test(s.percent.trim())).length === statCount(e.rarity);
     const ready = eggs.filter(complete).length;
     const payload = () => ({
-        pets: cfg, level: levelIndex, progress: Math.max(0, Math.floor(Number(summonProgress) || 0)), chance, batch: batchSize, ahead: aheadCount, plan: following ? plan.plan : undefined, model: { version: model.version, ascension: 0 }, modelData: model,
+        pets: cfg, level: levelIndex, progress: Math.max(0, Math.floor(Number(summonProgress) || 0)), chance, batch: batchSize, ahead: aheadCount, plan: routeSizes, model: { version: model.version, ascension: 0 }, modelData: model,
         eggs: eggs.map(e => e.status === 'skip' ? { skip: true } : e.status === 'egg' ? { rarity: e.rarity, hatched: false } : { rarity: e.rarity, hatched: true, free: e.status === 'free', id: e.id, stats: e.stats }),
     });
     function exportCsv() {
@@ -170,25 +177,38 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
         const t = setTimeout(() => run({ kind: 'pets-forecast', seed, ...payload() }), 300);
         return () => clearTimeout(t);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [seed, cfg, eggs, levelIndex, summonProgress, chance, batchSize, aheadCount, following]);
+    }, [seed, cfg, eggs, levelIndex, summonProgress, chance, batchSize, aheadCount, routeSizes?.join(',')]);
     function findPlan() {
         planWorker.current?.terminate(); setPlanning(true); setError('');
         const w = newWorker(); planWorker.current = w;
         w.onmessage = ({ data: r }) => {
             if (planWorker.current !== w) return;
             if (r.kind === 'error') setError(r.message);
-            if (r.kind === 'plan-done') { setPlan({ ...r, key: planKey, objective, units: budgetUnits }); setFollow(true); }
+            if (r.kind === 'plan-done') { setPlan({ ...r, key: planKey, objective, units: budgetUnits }); setRoute('plan'); }
             if (r.kind === 'error' || r.kind === 'plan-done') { w.terminate(); planWorker.current = null; setPlanning(false); }
         };
         w.onerror = () => { setError('The worker stopped.'); setPlanning(false); };
         const { plan: _p, ...base } = payload();
         w.postMessage({ ...base, kind: 'summon-plan', seed: nextSeed, units: budgetUnits, sizes, objective, filter: filterSet(filter) ? filterData(filter) : null });
     }
+    function findOne() {
+        planWorker.current?.terminate(); setHunting(true); setError('');
+        const w = newWorker(), filterKey = JSON.stringify(filter); planWorker.current = w;
+        w.onmessage = ({ data: r }) => {
+            if (planWorker.current !== w) return;
+            if (r.kind === 'error') setError(r.message);
+            if (r.kind === 'hunt-done') { setHunt({ ...r, key: planKey, filterKey }); if (r.found) setRoute('hunt'); }
+            if (r.kind === 'error' || r.kind === 'hunt-done') { w.terminate(); planWorker.current = null; setHunting(false); }
+        };
+        w.onerror = () => { setError('The worker stopped.'); setHunting(false); };
+        const { plan: _p, ...base } = payload();
+        w.postMessage({ ...base, kind: 'summon-hunt', seed: nextSeed, horizon: huntUnits, prices: pricing.batches.map(b => ({ units: b.units, cost: b.cost })), filter: filterData(filter) });
+    }
 
     if (!cfg || (!mount && !eggLibrary)) return <Card className="p-4 text-sm text-text-muted">Loading {unit} data…</Card>;
     const rarityName = (r: number) => cfg.rarities[r];
     const listed: any[] = !timeline ? [] : filterSet(filter) ? timeline.future.filter((u: any) => unitMatches(u, filter)) : timeline.future;
-    const sizeOf = (batchNo: number) => following ? plan.plan[batchNo - 1] ?? batchSize : batchSize;
+    const sizeOf = (batchNo: number) => routeSizes?.[batchNo - 1] ?? batchSize;
     const toggle = <T,>(list: T[], x: T) => list.includes(x) ? list.filter(y => y !== x) : [...list, x];
     const Totals = ({ t, label, cost }: { t: any; label: string; cost: number }) => <div className="rounded-lg bg-bg-input p-2 text-xs space-y-1">
         <div className="font-semibold text-text-primary">{label}</div>
@@ -286,12 +306,37 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
                         <Totals t={plan.totals} label="This plan" cost={planCost(plan.plan)} />
                         {plan.baselines.map((b: any) => <Totals key={b.size} t={b.totals} label={`Always x${b.size}${b.plan.some((x: number) => x !== b.size) ? ', the rest smaller' : ''}`} cost={planCost(b.plan)} />)}
                     </div>
-                    <label className="text-xs flex items-center gap-2"><input type="checkbox" checked={follow} onChange={e => setFollow(e.target.checked)} />Show the list below as summoned with this plan</label>
+                    <label className="text-xs flex items-center gap-2"><input type="checkbox" checked={route === 'plan'} onChange={e => setRoute(e.target.checked ? 'plan' : null)} />Show the list below as summoned with this plan</label>
                 </div>}
+                <details className="text-xs rounded-xl border border-border p-3" open={!!hunt}>
+                    <summary className="cursor-pointer font-semibold text-text-secondary">Advanced: the cheapest way to one {unit}</summary>
+                    <div className="space-y-3 mt-3">
+                        <p className="text-text-muted">Searches the summons ahead for the first {unit} that matches the filter of the list below (a rarity, one {unit}, substats at least a value), paid or free extra, and the order of sizes that gets it for the least {currencyName}. Every {unit} on the way still comes out: the sizes only choose which seeds are paid and which are free, so a {unit} far ahead stays far ahead. Exact for the seed, level, progress and extra chance above.</p>
+                        <div className="flex flex-wrap items-end gap-3">
+                            <label className="block text-text-secondary space-y-1"><span>Look up to ({unit}s ahead)</span><input type="number" min={1} max={HUNT_MAX} value={horizon} onChange={e => setHorizon(e.target.value)} className="w-32 bg-bg-input border border-border rounded-lg px-3 py-2 text-sm" /></label>
+                            {hunting ? <Button size="sm" variant="secondary" onClick={() => { planWorker.current?.terminate(); planWorker.current = null; setHunting(false); }}><StopCircle size={14} className="mr-1" />Stop</Button>
+                                : <Button size="sm" disabled={!filterSet(filter) || !pricing.batches.length} onClick={findOne}><Search size={14} className="mr-1" />Find the cheapest way</Button>}
+                            {!filterSet(filter) && <span className="text-text-muted">Set the filter below first.</span>}
+                        </div>
+                        {hunt && !huntLive && <p className="text-amber-400">The seed, level, progress, extra chance or filter changed since this search: search again.</p>}
+                        {huntLive && !hunt.found && <p className="text-text-secondary">No {unit} matching the filter in the next {hunt.horizon.toLocaleString()} {unit}s. Look further or widen the filter.</p>}
+                        {huntLive && hunt.found && <div className="space-y-3">
+                            <div className="flex flex-wrap items-center gap-3 rounded-lg bg-bg-input p-2">
+                                <PetIcon rarity={hunt.hit.unit.rarity} id={hunt.hit.unit.id} size="w-10 h-10" />
+                                <div className="min-w-[9rem]"><div className="text-sm font-semibold">{petName(rarityName(hunt.hit.unit.rarity), hunt.hit.unit.id)}</div><div className="text-[11px] text-text-muted">{rarityName(hunt.hit.unit.rarity)} · {unit} +{(hunt.hit.pos + 1).toLocaleString()} from now{hunt.hit.free ? ', as a free extra' : ', paid'} · number {(hunt.hit.index + 1).toLocaleString()} in the last summon</div></div>
+                                <Stats stats={hunt.hit.unit.stats} />
+                            </div>
+                            <div className="text-text-secondary"><b>{hunt.cost.toLocaleString()} {currencyName}</b> in {hunt.presses.toLocaleString()} summon{hunt.presses === 1 ? '' : 's'}. Press, in this order:</div>
+                            <div className="flex flex-wrap gap-1">{runs(hunt.path).slice(0, 400).map((r, i) => <span key={i} className="rounded-md bg-accent-primary/10 border border-accent-primary/30 px-2 py-0.5 font-mono"><span className="text-text-muted">{i + 1}.</span> x{r.size}{r.count > 1 && <span className="text-text-muted"> ×{r.count}</span>}</span>)}{runs(hunt.path).length > 400 && <span className="text-text-muted">and {runs(hunt.path).length - 400} more steps: follow the list below.</span>}</div>
+                            <div className="flex flex-wrap gap-2">{hunt.baselines.map((b: any) => <span key={b.size} className="rounded-lg bg-bg-input px-2 py-1">Always x{b.size}: {b.cost == null ? 'not within reach' : `${b.cost.toLocaleString()} ${currencyName}, ${b.presses.toLocaleString()} summon${b.presses === 1 ? '' : 's'}`}</span>)}</div>
+                            <label className="flex items-center gap-2"><input type="checkbox" checked={route === 'hunt'} onChange={e => setRoute(e.target.checked ? 'hunt' : null)} />Show the list below as summoned this way</label>
+                        </div>}
+                    </div>
+                </details>
             </Card>
             <Card className="p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">{mount ? 'Next mounts you summon' : 'Next eggs you summon'}</h2><Button variant="secondary" size="sm" disabled={!listed.length} onClick={exportCsv}><Download size={15} className="mr-1" />Export CSV ({listed.length.toLocaleString()})</Button></div>
-                <p className="text-xs text-text-muted">In summon order from level {levelIndex + 1} with {Math.max(0, Math.floor(Number(summonProgress) || 0))} progress, {following ? 'summoning with the plan above' : `summoning x${batchSize} at a time`}, with a {(chance * 100).toFixed(2).replace(/\.?0+$/, '')}% extra chance. Free extras come right after the paid {unit}s of their summon. The level goes up as you summon, so later rows use the new chances. A different summon size or extra chance changes which {unit}s are free and every row after them. Raise "{mount ? 'Mounts' : 'Eggs'} to forecast" above to look further.</p>
+                <p className="text-xs text-text-muted">In summon order from level {levelIndex + 1} with {Math.max(0, Math.floor(Number(summonProgress) || 0))} progress, {following ? `summoning with the ${route === 'hunt' ? 'way to one ' + unit : 'plan'} above, then x${batchSize}` : `summoning x${batchSize} at a time`}, with a {(chance * 100).toFixed(2).replace(/\.?0+$/, '')}% extra chance. Free extras come right after the paid {unit}s of their summon. The level goes up as you summon, so later rows use the new chances. A different summon size or extra chance changes which {unit}s are free and every row after them. Raise "{mount ? 'Mounts' : 'Eggs'} to forecast" above to look further.</p>
                 <div className="rounded-xl border border-border p-3 space-y-2">
                     <div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold flex items-center gap-1"><Filter size={13} />Filter</span>{filterSet(filter) && <button onClick={() => setFilter(noFilter)} className="text-xs text-text-muted hover:text-text-primary">Clear</button>}</div>
                     <div className="flex flex-wrap gap-1">{cfg.rarities.map((r, ri) => <button key={r} onClick={() => setFilter(f => ({ ...f, rarities: toggle(f.rarities, ri), ids: f.ids.filter(x => !x.startsWith(ri + ':') || !f.rarities.includes(ri)) }))} className={cn('px-2 py-1 rounded-md text-xs border', filter.rarities.includes(ri) ? 'border-accent-primary text-text-primary' : 'border-transparent text-text-muted')} style={filter.rarities.includes(ri) ? getRarityBgStyle(r) : undefined}>{r}</button>)}</div>
