@@ -491,7 +491,7 @@ export function PetPredictor({ model, kind = 'pet', catchup = false, onDone }: {
                     <Button size="sm" onClick={() => setWizOpen(true)}>{wizStep === 0 ? 'Start' : 'Open'} the steps</Button>
                 </Card>
                 {wizOpen && createPortal(<div data-wizard className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4" onClick={e => { if (e.target === e.currentTarget) setWizOpen(false); }}>
-                <div role="dialog" aria-modal="true" aria-label={title} className="bg-bg-primary w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-xl border border-border shadow-2xl p-4 space-y-3">
+                <div role="dialog" aria-modal="true" aria-label={title} className="bg-bg-primary text-text-primary w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-xl border border-border shadow-2xl p-4 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <h2 className="font-semibold">{title}</h2>
                         <div className="flex items-center gap-2"><span className="text-xs text-text-muted">{done ? 'Done' : `Step ${wizStep + 1} of ${steps.length}`}</span><button aria-label="Close" onClick={() => setWizOpen(false)} className="text-text-muted hover:text-text-primary"><X size={18} /></button></div>
