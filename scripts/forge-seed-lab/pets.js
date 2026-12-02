@@ -3,7 +3,8 @@
 // against the level's cumulative chances); CreateEggModel(rarity, SummonModel.Seed) stores that same seed in the egg
 // (RandomSeed); IncrementSummonCount adds 1 to the seed. Free eggs are appended after the paid ones and skip the free roll.
 // PetEggHatchFinalizedAction.Execute: RandomPCG.CreateFromSeed(egg.RandomSeed), then PetExtensions.CreatePet:
-// Choice over PetLibrary entries of the egg's rarity (config order, one draw per entry), NextGuid (4 draws), then
+// RandomPCG.Choice(IList) over the PetLibrary ids of the egg's rarity (config order): one NextInt(count), so one draw
+// whatever the list length (Choice<object> RVA 0x4B45B84, NextInt RVA 0x775AD88), then NextGuid (two NextULong, 4 draws), then
 // GenerateSecondaryStats(count) with no excluded types. count = SecondaryStatPetUnlockLibrary[rarity].NumberOfSecondStats,
 // or the library's last entry once PetsAscensionLevel >= 1.
 //
@@ -32,7 +33,7 @@ function unitPrefix(cfg, free) { return cfg.kind === 'mount' ? (free ? 1 : 2) : 
 function petHatch(seed, cfg, rarity, prefix = 0) {
  const r = new NativePCG(seed);
  for (let i = 0; i < prefix; i++) r.uint();
- const id = r.reservoir(cfg.lists[rarity]);
+ const list = cfg.lists[rarity], id = list[r.int(list.length)];
  for (let i = 0; i < 4; i++) r.uint();
  return { rarity, id, stats: petStats(r, petCount(cfg, rarity)) };
 }
@@ -49,7 +50,7 @@ function petConfig(cfg) {
 }
 // eggs = [{ rarity, hatched, id?, stats: [{k, percent}] }] in summon order: egg i used seed start + i.
 function preparePetEggs(eggs, cfg) {
- if (!Array.isArray(eggs) || eggs.length < 1 || eggs.length > 200) throw Error('Enter 1 to 200 eggs.');
+ if (!Array.isArray(eggs) || eggs.length > 200) throw Error('Enter up to 200 eggs.');
  return eggs.map((e, i) => {
   try {
    if (e.skip) return { skip: true };
@@ -72,10 +73,10 @@ function preparePetEggs(eggs, cfg) {
 }
 function petComplete(e, cfg) { return !e.skip && e.hatched && e.stats.length > 0 && e.stats.length === petCount(cfg, e.rarity); }
 function petPlan(eggs, cfg) {
- // Each complete pet gives one value draw per substat, at n+5 and n+7 (n = pets of its rarity, one Choice draw each).
+ // Each complete pet gives one value draw per substat, at n+5 and n+7 (n = draws before the Choice, plus the Choice's one).
  // The anchor position is the one most of those draws share: they all check each hypothesis at once (plan.first).
  const entries = [];
- eggs.forEach((o, i) => { if (!petComplete(o, cfg)) return; const n = o.prefix + cfg.lists[o.rarity].length, intervals = o.stats.map(numericIntervals), width = intervals.reduce((s, [l, u]) => s + Math.max(0, u - l + 1), 0); for (let j = 0; j < o.stats.length; j++) entries.push({ i, pos: n + 5 + 2 * j, intervals, width }); });
+ eggs.forEach((o, i) => { if (!petComplete(o, cfg)) return; const n = o.prefix + 1, intervals = o.stats.map(numericIntervals), width = intervals.reduce((s, [l, u]) => s + Math.max(0, u - l + 1), 0); for (let j = 0; j < o.stats.length; j++) entries.push({ i, pos: n + 5 + 2 * j, intervals, width }); });
  if (!entries.length) throw Error(cfg.kind === 'mount' ? 'Enter all the substats of at least one mount.' : 'Enter all the substats of at least one hatched pet.');
  const byPos = new Map(); for (const e of entries) { if (!byPos.has(e.pos)) byPos.set(e.pos, []); byPos.get(e.pos).push(e); }
  const group = [...byPos.values()].sort((a, b) => b.length - a.length || Math.min(...a.map(e => e.width)) - Math.min(...b.map(e => e.width)))[0];
@@ -87,8 +88,8 @@ function petPlan(eggs, cfg) {
  const R = PRED_CONFIG.rollable.length;
  eggs.forEach((o, i) => {
   if (o.skip || !o.hatched) return;
-  const n = cfg.lists[o.rarity].length, p = o.prefix;
-  if (o.id != null) { const j = cfg.lists[o.rarity].indexOf(o.id); if (j > 0) add(p + j, i, { mod: j + 1, equal: true, weight: 1 / (j + 1) }); for (let m = j + 1; m < n; m++) add(p + m, i, { mod: m + 1, equal: false, weight: m / (m + 1) }); }
+  const n = 1, p = o.prefix, count = cfg.lists[o.rarity].length;
+  if (o.id != null && count > 1) add(p, i, { mod: count, set: [cfg.lists[o.rarity].indexOf(o.id)], weight: 1 / count });
   if (petComplete(o, cfg)) { const set = o.stats.map(s => PRED_CONFIG.rollable.indexOf(s.k)); add(p + n + 4, i, { mod: R, set, weight: set.length / R }); }
  });
  filters.sort((a, b) => a.weight - b.weight);
