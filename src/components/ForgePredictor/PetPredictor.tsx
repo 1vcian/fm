@@ -196,6 +196,20 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
         setPlan(null); setHunt(null); setRoute(null);
         setStatus(`Continuing from seed ${nextSeed}. Add each new ${unit} as it comes out: it is checked against the seed.`);
     }
+    // A seed known from elsewhere (an earlier session, a friend's tool): the seed of the next summon and the level and
+    // progress of now. It starts an empty list from there, as "Continue from here" does.
+    const [manual, setManual] = useState({ seed: '', level: '', progress: '' });
+    const manualSeedOk = /^\d{1,20}$/.test(manual.seed.trim()) && BigInt(manual.seed.trim()) < 1n << 64n;
+    const manualLevel = Math.floor(Number(manual.level)), manualProgress = Math.floor(Number(manual.progress));
+    const manualOk = manualSeedOk && manualLevel >= 1 && manualLevel <= maxLevel && manual.progress.trim() !== '' && manualProgress >= 0;
+    function openManual() { setManual({ seed: nextSeed, level: String(now.level + 1), progress: String(now.progress) }); }
+    function useManual() {
+        if (!manualOk) return;
+        const s = BigInt(manual.seed.trim()).toString();
+        setLevel(String(manualLevel)); setSummonProgress(String(manualProgress)); setSeed(s); setEggs([]); setTimeline(null);
+        setPlan(null); setHunt(null); setRoute(null);
+        setStatus(`Using seed ${s} from level ${manualLevel}, progress ${manualProgress}. Add each new ${unit} as it comes out: it is checked against the seed.`);
+    }
     function findPlan() {
         planWorker.current?.terminate(); setPlanning(true); setError('');
         const w = newWorker(); planWorker.current = w;
@@ -296,6 +310,20 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
                 <span className="text-xs text-text-muted">{ready} complete {unit}{ready === 1 ? '' : 's'}</span>
             </div>
             {busy && typeof progress?.progress === 'number' && <div className="space-y-1"><div className="h-2 w-full overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-accent-primary transition-[width] duration-200" style={{ width: `${Math.min(100, progress.progress * 100).toFixed(1)}%` }} /></div><div className="text-[11px] text-text-muted">{progress.phase} · {(progress.progress * 100).toFixed(1)}% · {Math.round(progress.elapsed / 1000)} s</div></div>}
+            <details className="text-xs" onToggle={e => { if ((e.target as HTMLDetailsElement).open) openManual(); }}>
+                <summary className="cursor-pointer text-text-secondary">Already know the seed? Enter it by hand</summary>
+                <div className="mt-2 space-y-2">
+                    <p className="text-text-muted">The seed of the next {unit} you summon, with your summon level and progress now. The list above is cleared: add each new {unit} as it comes out and it is checked against the seed.{eggs.length ? ` It holds ${eggs.length} ${unit}${eggs.length === 1 ? '' : 's'} now.` : ''}</p>
+                    <div className="flex flex-wrap items-end gap-2">
+                        <label className="block text-text-secondary space-y-1"><span>Next {unit} seed</span><input inputMode="numeric" value={manual.seed} onChange={e => setManual(m => ({ ...m, seed: e.target.value }))} placeholder="e.g. 12479719903022118749" className="w-56 bg-bg-input border border-border rounded-lg px-3 py-2 text-sm font-mono" /></label>
+                        <label className="block text-text-secondary space-y-1"><span>Summon level now</span><input type="number" min={1} max={maxLevel} value={manual.level} onChange={e => setManual(m => ({ ...m, level: e.target.value }))} className="w-20 bg-bg-input border border-border rounded-lg px-3 py-2 text-sm" /></label>
+                        <label className="block text-text-secondary space-y-1"><span>Level progress now</span><input type="number" min={0} value={manual.progress} onChange={e => setManual(m => ({ ...m, progress: e.target.value }))} className="w-24 bg-bg-input border border-border rounded-lg px-3 py-2 text-sm" /></label>
+                        <Button size="sm" disabled={!manualOk || busy} onClick={useManual}>Use this seed</Button>
+                    </div>
+                    {manual.seed.trim() !== '' && !manualSeedOk && <p className="text-red-400">A seed is a whole number from 0 to 18446744073709551615.</p>}
+                    {manual.level.trim() !== '' && !(manualLevel >= 1 && manualLevel <= maxLevel) && <p className="text-red-400">The summon level goes from 1 to {maxLevel}.</p>}
+                </div>
+            </details>
             {status && <p role="status" className="text-xs text-text-secondary">{status}</p>}
             {error && <p className="text-xs text-red-400">{error}</p>}
         </Card>
