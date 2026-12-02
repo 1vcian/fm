@@ -131,6 +131,8 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
     const planLive = plan && plan.key === planKey, huntLive = hunt && hunt.key === planKey && hunt.filterKey === JSON.stringify(filter);
     // The sizes the list follows: the plan or the way to one unit; after them it goes on at the summon size above.
     const routeSizes: number[] | undefined = route === 'plan' && planLive ? plan.plan : route === 'hunt' && huntLive && hunt.found ? hunt.path : undefined, following = !!routeSizes;
+    // A followed route is always forecast to its end, whatever "to forecast" says, so every unit it summons is listed and exported.
+    const routeUnits = route === 'plan' && planLive ? plan.totals.units : route === 'hunt' && huntLive && hunt.found ? hunt.hit.pos + 1 : 0, forecastCount = Math.min(AHEAD_MAX, Math.max(aheadCount, routeUnits));
     const statCount = (rarity: number) => !cfg ? 0 : cfg.ascended ? cfg.counts[cfg.counts.length - 1] : cfg.counts[rarity];
     const sprite = (rarity: number, id: number) => {
         const name = cfg?.rarities[rarity], entry = Object.entries<any>(spriteMapping?.[mount ? 'mounts' : 'pets']?.mapping ?? {}).find(([, v]) => v.rarity === name && v.id === id);
@@ -150,7 +152,7 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
     const complete = (e: PetEgg) => shown(e) && e.stats.filter(s => s.k !== '' && /^\d+(?:[.,]\d{1,4})?$/.test(s.percent.trim())).length === statCount(e.rarity);
     const ready = eggs.filter(complete).length;
     const payload = () => ({
-        pets: cfg, level: now.level, progress: now.progress, chance, batch: batchSize, ahead: aheadCount, plan: routeSizes, model: { version: model.version, ascension: 0 }, modelData: model,
+        pets: cfg, level: now.level, progress: now.progress, chance, batch: batchSize, ahead: forecastCount, plan: routeSizes, model: { version: model.version, ascension: 0 }, modelData: model,
         eggs: eggs.map(e => e.status === 'skip' ? { skip: true } : e.status === 'egg' ? { rarity: e.rarity, hatched: false } : { rarity: e.rarity, hatched: true, free: e.status === 'free', id: e.id, stats: e.stats }),
     });
     function exportCsv() {
@@ -185,7 +187,7 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
         const t = setTimeout(() => run({ kind: 'pets-forecast', seed, ...payload() }), 300);
         return () => clearTimeout(t);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [seed, cfg, eggs, now.level, now.progress, chance, batchSize, aheadCount, routeSizes?.join(',')]);
+    }, [seed, cfg, eggs, now.level, now.progress, chance, batchSize, forecastCount, routeSizes?.join(',')]);
     // As the forge's "Update seed": the known seed moves to the next summon and the list starts empty, with the level and
     // progress of now as the new starting point. New entries are then checked against the seed instead of searched.
     function continueFromNow() {
@@ -361,7 +363,7 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
             </Card>
             <Card className="p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">{mount ? 'Next mounts you summon' : 'Next eggs you summon'}</h2><Button variant="secondary" size="sm" disabled={!listed.length} onClick={exportCsv}><Download size={15} className="mr-1" />Export CSV ({listed.length.toLocaleString()})</Button></div>
-                <p className="text-xs text-text-muted">In summon order from level {now.level + 1} with {now.progress} progress (after the {eggs.length} entered), {following ? `summoning with the ${route === 'hunt' ? 'way to one ' + unit : 'plan'} above, then x${batchSize}` : `summoning x${batchSize} at a time`}, with a {(chance * 100).toFixed(2).replace(/\.?0+$/, '')}% extra chance. Free extras come right after the paid {unit}s of their summon. The level goes up as you summon, so later rows use the new chances. A different summon size or extra chance changes which {unit}s are free and every row after them. Raise "{mount ? 'Mounts' : 'Eggs'} to forecast" above to look further.</p>
+                <p className="text-xs text-text-muted">In summon order from level {now.level + 1} with {now.progress} progress (after the {eggs.length} entered), {following ? `summoning with the ${route === 'hunt' ? 'way to one ' + unit : 'plan'} above, then x${batchSize}` : `summoning x${batchSize} at a time`}, with a {(chance * 100).toFixed(2).replace(/\.?0+$/, '')}% extra chance. Free extras come right after the paid {unit}s of their summon. The level goes up as you summon, so later rows use the new chances. A different summon size or extra chance changes which {unit}s are free and every row after them. Raise "{mount ? 'Mounts' : 'Eggs'} to forecast" above to look further.{following ? ` The ${route === 'hunt' ? 'way' : 'plan'} you follow is always listed to its end (${forecastCount.toLocaleString()} ${unit}s).` : ''}</p>
                 <div className="rounded-xl border border-border p-3 space-y-2">
                     <div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold flex items-center gap-1"><Filter size={13} />Filter</span>{filterSet(filter) && <button onClick={() => setFilter(noFilter)} className="text-xs text-text-muted hover:text-text-primary">Clear</button>}</div>
                     <div className="flex flex-wrap gap-1">{cfg.rarities.map((r, ri) => <button key={r} onClick={() => setFilter(f => ({ ...f, rarities: toggle(f.rarities, ri), ids: f.ids.filter(x => !x.startsWith(ri + ':') || !f.rarities.includes(ri)) }))} className={cn('px-2 py-1 rounded-md text-xs border', filter.rarities.includes(ri) ? 'border-accent-primary text-text-primary' : 'border-transparent text-text-muted')} style={filter.rarities.includes(ri) ? getRarityBgStyle(r) : undefined}>{r}</button>)}</div>
