@@ -163,6 +163,24 @@ function petForecast(data) {
  return { kind: 'pets-forecast', timeline: petTimeline(data.seed, eggs, cfg, options) };
 }
 
+// Update seed: the units summoned since the saved position are unknown in number; the last few entered in summon order are
+// searched forward from the saved next seed. The pet or mount of a seed and rarity does not depend on the level, so only
+// the id and substats are checked; at least one entry needs all its substats.
+function petLocate(data, emit) {
+ const cfg = petConfig(data.pets), eggs = preparePetEggs(data.eggs, cfg);
+ if (!eggs.some(o => petComplete(o, cfg))) throw Error(cfg.kind === 'mount' ? 'Enter all the substats of at least one mount.' : 'Enter all the substats of at least one hatched pet.');
+ const from = BigInt(data.fromSeed), limit = integer(Number(data.limit), 1, 100000000, 'Summons to search'), found = [], t0 = Date.now();
+ // The most telling entry first: a complete one rejects almost every position on its own.
+ const order = eggs.map((o, i) => i).filter(i => !eggs[i].skip && eggs[i].hatched).sort((a, b) => Number(petComplete(eggs[b], cfg)) - Number(petComplete(eggs[a], cfg)));
+ for (let d = 0; d < limit; d++) {
+  let ok = true;
+  for (const i of order) { const o = eggs[i], p = petHatch(BigInt.asUintN(64, from + BigInt(d + i)), cfg, o.rarity, o.prefix); if ((o.id != null && p.id !== o.id) || !statsMatch(p.stats, o.stats)) { ok = false; break; } }
+  if (ok && found.push(d) >= 20) return { kind: 'pets-located', matches: found, scanned: d + 1, limit };
+  if (emit && d % 50000 === 49999) emit({ kind: 'progress', progress: (d + 1) / limit, phase: 'Searching forward', elapsed: Date.now() - t0 });
+ }
+ return { kind: 'pets-located', matches: found, scanned: limit, limit };
+}
+
 // Summon plans. Every unit adds 1 to the progress, paid or free, so the summon level at position p (units after the next
 // seed) is the same on every path; only whether the seed at p is used as a paid unit or as a free extra depends on the
 // summon sizes chosen before it. A summon of size b from position p: paid units p..p+b-1, each rolling the free summon,

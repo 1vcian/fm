@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Plus, Trash2, Search, StopCircle, X, Download, Filter, Route } from 'lucide-react';
 import { SandboxPanel } from '../UI/SandboxPanel';
 import { useTreeModifiers } from '../../hooks/useCalculatedStats';
@@ -60,7 +61,11 @@ const hours = (s: number) => { const d = Math.floor(s / 86400), h = Math.round((
  * Mounts (binary 2.12.1): the mount is rolled on the summon's own generator, right after the free summon roll (paid mounts
  * only) and the rarity, so mounts are entered as they come out of the summons, paid or free extra.
  */
-export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet' | 'mount' }) {
+/**
+ * catchup: the Update seed view. It starts from the saved position (the seed after the saved list), searches forward for the
+ * last few units entered, and on a single match saves the new position to this kind's saved state, then calls onDone.
+ */
+export function PetPredictor({ model, kind = 'pet', catchup = false, onDone }: { model: any; kind?: 'pet' | 'mount'; catchup?: boolean; onDone?: () => void }) {
     const mount = kind === 'mount', STORAGE = mount ? 'mount-seed-lab' : 'pet-seed-lab', unit = mount ? 'mount' : 'pet';
     const { profile } = useProfile();
     const { selectedVersion } = useGameDataContext();
@@ -71,7 +76,8 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
     const { data: spriteMapping } = useGameData<any>('ManualSpriteMapping.json');
     const petNames = usePetNames();
     const saved = useMemo(() => load(STORAGE), [STORAGE]);
-    const [eggs, setEggs] = useState<PetEgg[]>(Array.isArray(saved?.eggs) && (saved.eggs.length || saved.seed) ? saved.eggs : [blank()]);
+    const [eggs, setEggs] = useState<PetEgg[]>(!catchup && Array.isArray(saved?.eggs) && (saved.eggs.length || saved.seed) ? saved.eggs : [blank()]);
+    const [limit, setLimit] = useState('100000');
     const [level, setLevel] = useState(saved?.level ?? String((mount ? profile.misc.mountCalculatorLevel : profile.misc.eggSummonLevel) || 1));
     const [ascension, setAscension] = useState(saved?.ascension ?? String((mount ? profile.misc.mountAscensionLevel : profile.misc.petAscensionLevel) || 0));
     const [seed, setSeed] = useState(saved?.seed ?? '');
@@ -93,7 +99,7 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
     const huntUnits = Math.min(HUNT_MAX, Math.max(1, Math.floor(Number(horizon) || 0) || 1));
     const worker = useRef<Worker | null>(null), planWorker = useRef<Worker | null>(null);
     useEffect(() => () => { worker.current?.terminate(); planWorker.current?.terminate(); }, []);
-    useEffect(() => store(STORAGE, { eggs, level, ascension, seed, progress: summonProgress, batch, ahead, filter, currency, objective, horizon }), [STORAGE, eggs, level, ascension, seed, summonProgress, batch, ahead, filter, currency, objective, horizon]);
+    useEffect(() => { if (!catchup) store(STORAGE, { eggs, level, ascension, seed, progress: summonProgress, batch, ahead, filter, currency, objective, horizon }); }, [catchup, STORAGE, eggs, level, ascension, seed, summonProgress, batch, ahead, filter, currency, objective, horizon]);
     useEffect(() => setPage(1), [filter, timeline]);
 
     // Rarities in PetLibrary order; pets of each rarity in config order (the Choice list of the hatch).
@@ -133,8 +139,14 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
     const routeSizes: number[] | undefined = route === 'plan' && planLive ? plan.plan : route === 'hunt' && huntLive && hunt.found ? hunt.path : undefined, following = !!routeSizes;
     // The step-by-step guide through the followed route starts again whenever the route changes.
     const routeKey = routeSizes ? route + ':' + routeSizes.join(',') : '';
-    const [wizStep, setWizStep] = useState(0);
+    const [wizStep, setWizStep] = useState(0), [wizOpen, setWizOpen] = useState(false);
     useEffect(() => setWizStep(0), [routeKey]);
+    useEffect(() => { if (!routeKey) setWizOpen(false); }, [routeKey]);
+    useEffect(() => {
+        if (!wizOpen) return;
+        const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setWizOpen(false); };
+        window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key);
+    }, [wizOpen]);
     // A followed route is always forecast to its end, whatever "to forecast" says, so every unit it summons is listed and exported.
     const routeUnits = route === 'plan' && planLive ? plan.totals.units : route === 'hunt' && huntLive && hunt.found ? hunt.hit.pos + 1 + 2 * hunt.path[hunt.path.length - 1] : 0, forecastCount = Math.min(AHEAD_MAX, Math.max(aheadCount, routeUnits));
     const statCount = (rarity: number) => !cfg ? 0 : cfg.ascended ? cfg.counts[cfg.counts.length - 1] : cfg.counts[rarity];
@@ -181,13 +193,14 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
                 stop();
             }
             if (r.kind === 'pets-forecast') { setTimeline(r.timeline); stop(); }
+            if (r.kind === 'pets-located') { located(r); stop(); }
         };
         w.onerror = () => { setError('The worker stopped.'); stop(); };
         w.postMessage(message);
     };
     // With a known seed, entering more eggs only replays the forecast; the search runs again only on demand.
     useEffect(() => {
-        if (!seed || !cfg || busy) return;
+        if (catchup || !seed || !cfg || busy) return;
         const t = setTimeout(() => run({ kind: 'pets-forecast', seed, ...payload() }), 300);
         return () => clearTimeout(t);
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -224,6 +237,28 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
         setLevel(String(l + 1)); setSummonProgress(String(pr)); setSeed(s); setEggs([]); setTimeline(null);
         setPlan(null); setHunt(null); setRoute(null);
         setStatus(`Route done: ${count.toLocaleString()} ${unit}s summoned. Continuing from seed ${s}, level ${l + 1}, progress ${pr}.`);
+    }
+    // Update seed: the saved list stays as it is; the search starts at the seed right after it, at the level and progress
+    // reached after it, and the units found are where the list continues.
+    const savedCount = Array.isArray(saved?.eggs) ? saved.eggs.length : 0;
+    const advance = (l: number, pr: number, n: number) => { if (cfg) for (let i = 0; i < n; i++) { pr++; const need = cfg.required[l + 1]; if (l + 1 < cfg.levels.length && need && pr >= need) { pr -= need; l++; } } return { level: l, progress: pr }; };
+    const fromSeed = catchup && saved?.seed ? String(BigInt.asUintN(64, BigInt(saved.seed) + BigInt(savedCount))) : '';
+    const fromState = advance(levelIndex, startProgress, savedCount);
+    function locate() {
+        const n = Number(limit);
+        if (!Number.isSafeInteger(n) || n < 1 || n > 100000000) { setError('Summons to search must be a whole number from 1 to 100,000,000.'); return; }
+        setStatus(`Searching forward from seed ${fromSeed}…`);
+        run({ kind: 'pets-locate', ...payload(), fromSeed, limit: n });
+    }
+    function located(r: any) {
+        if (r.matches.length !== 1) {
+            setStatus(r.matches.length ? `${r.matches.length >= 20 ? '20 or more' : r.matches.length} positions match. Add the ${unit} summoned right before or after these.` : `No match within ${r.scanned.toLocaleString()} ${unit}s after the saved seed. Check the order, the free extras and the values, or search further.`);
+            return;
+        }
+        const d = r.matches[0], at = advance(fromState.level, fromState.progress, d), first = String(BigInt.asUintN(64, BigInt(fromSeed) + BigInt(d)));
+        store(STORAGE, { ...(saved as Saved), eggs, seed: first, level: String(at.level + 1), progress: String(at.progress) });
+        setStatus(`Found: ${d.toLocaleString()} ${unit}s were summoned between the saved seed and the first one entered. The new position is saved.`);
+        onDone?.();
     }
     function findPlan() {
         planWorker.current?.terminate(); setPlanning(true); setError('');
@@ -271,22 +306,7 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
     </div>;
     const hatchTime = (r: number) => eggLibrary?.[rarityName(r)]?.HatchTime;
 
-    return <div className="space-y-4">
-        <Card className="p-4 space-y-3">
-            <div className="flex flex-wrap items-end justify-between gap-3">
-                <div>
-                    <h2 className="font-semibold">{mount ? 'Mounts, in summon order' : 'Pet eggs, in summon order'}</h2>
-                    {mount ? <p className="text-xs text-text-muted max-w-2xl">Each summoned mount uses the next mount summon seed, like a forge. List your mounts in the order they came out of the summons, with their substats exactly as shown. A free extra mount (from the free summon chance) comes after the paid ones of that summon and rolls differently: mark it as "Free extra". Usually 8 to 10 mounts pin down the seed. Set the summon level and progress as they were right before #1 was summoned: the page adds every entry after it.</p>
-                    : <p className="text-xs text-text-muted max-w-2xl">Every egg keeps the seed it was summoned with, so the pet inside is decided when you summon the egg, not when you hatch it. List your eggs in the order they came out of the summons: hatched ones with their pet and substats, eggs still waiting as "Not hatched". Usually 8 to 10 hatched pets pin down the seed. Set the summon level and progress as they were right before #1 was summoned: the page adds every entry after it.</p>}
-                </div>
-                <div className="flex flex-wrap gap-2">
-                    {stateFields}
-                    <Select label="Summon size" value={batchSize} onChange={setBatch}>{sizes.map(n => <option key={n} value={n}>x{n}</option>)}</Select>
-                    <label className="block text-xs text-text-secondary space-y-1"><span>{mount ? 'Mounts' : 'Eggs'} to forecast</span><input type="number" min={1} max={AHEAD_MAX} value={ahead} onChange={e => setAhead(e.target.value)} className="w-28 bg-bg-input border border-border rounded-lg px-3 py-2 text-sm" /></label>
-                </div>
-            </div>
-            {cfg && <p className="text-xs text-text-secondary">Now, after the {eggs.length} {mount ? 'mounts' : 'eggs'} below: <b>level {now.level + 1}</b>, progress {now.progress}{now.level + 1 < maxLevel && cfg.required[now.level + 1] ? ` of ${cfg.required[now.level + 1].toLocaleString()}` : ', the top level'}.</p>}
-            <SandboxPanel onReset={() => setSandboxChance(null)} fields={[{ key: 'extraChance', label: mount ? 'Extra mount chance' : 'Extra egg chance', value: chance, profileValue: profileChance, min: 0, ...treeLimits.personal(chanceNode), onChange: (v: number) => setSandboxChance(v) }]} />
+    const editor = <>
             <div className="space-y-2">{eggs.map((e, i) => <div key={i} className={cn('rounded-xl border p-3 space-y-2', complete(e) ? 'border-accent-primary/40' : 'border-border')}>
                 <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs font-semibold text-text-muted w-8">#{i + 1}</span>
@@ -319,6 +339,51 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
                 </div>}
                 {e.status === 'egg' && <p className="text-xs text-text-muted">Waiting to hatch. Base hatch time {hours(hatchTime(e.rarity))}.</p>}
             </div>)}</div>
+    </>;
+
+    if (catchup) return <div className="space-y-4">
+        {!saved?.seed ? <Card className="p-4 space-y-3 text-sm"><h2 className="text-lg font-semibold">No saved {unit} seed yet</h2><p className="text-text-secondary">Find your {unit} seed in the {mount ? 'Mounts' : 'Pets'} tab first, or enter it by hand there. Once it is known, this tab finds where you are now after more summons.</p><Button onClick={onDone}>Go to {mount ? 'Mounts' : 'Pets'}</Button></Card> : <Card className="p-4 space-y-3">
+            <div className="rounded-xl border border-accent-primary/30 bg-accent-primary/5 p-4 text-sm space-y-2">
+                <h2 className="text-lg font-semibold text-text-primary">Bring your {unit} seed up to date</h2>
+                <ol className="list-decimal pl-5 space-y-1 text-text-secondary">
+                    <li>In the game, find the <b>last 2 or 3 {mount ? 'mounts you summoned' : 'eggs you summoned'}</b>, in summon order: the very last one goes last.{mount ? ' Mark a free extra as "Free extra".' : ' An egg not hatched yet can be entered as "Not hatched".'}</li>
+                    <li>Enter each one below with its substats exactly as shown, with every decimal.</li>
+                    <li>Press <b>Find my place in the seed</b>. It searches forward from where you were last time, saves the new position and opens the {mount ? 'Mounts' : 'Pets'} tab from there.</li>
+                </ol>
+            </div>
+            <div className="text-xs text-text-secondary">Last time: next {unit} seed <code className="text-accent-primary">{fromSeed}</code>, level {fromState.level + 1}, progress {fromState.progress}{savedCount ? ` (after the ${savedCount} ${unit}${savedCount === 1 ? '' : 's'} in your list)` : ''}.</div>
+            {editor}
+            <div className="flex flex-wrap items-end gap-2">
+                <Button size="sm" variant="secondary" onClick={() => setEggs(list => [...list, blank(list[list.length - 1]?.rarity ?? 0)])}><Plus size={14} className="mr-1" />{mount ? 'Add mount' : 'Add egg'}</Button>
+                <label className="block text-xs text-text-secondary space-y-1"><span>Search up to this many {unit}s after the saved seed</span><input type="number" min={1} value={limit} onChange={e => setLimit(e.target.value)} className="w-36 bg-bg-input border border-border rounded-lg px-3 py-2 text-sm" /></label>
+                {busy ? <Button size="sm" variant="secondary" onClick={stop}><StopCircle size={14} className="mr-1" />Stop</Button>
+                    : <Button size="sm" disabled={!ready} onClick={locate}><Search size={14} className="mr-1" />Find my place in the seed</Button>}
+                <Button size="sm" variant="ghost" onClick={() => setEggs([blank()])}>Clear entries</Button>
+            </div>
+            <p className="text-xs text-text-muted">{ready} complete {unit}{ready === 1 ? '' : 's'}. One {unit} with all its substats usually pins the place down; add another if several places match.</p>
+            {busy && typeof progress?.progress === 'number' && <div className="h-2 w-full overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-accent-primary" style={{ width: `${Math.min(100, progress.progress * 100).toFixed(1)}%` }} /></div>}
+            {status && <p role="status" className="text-xs text-text-secondary">{status}</p>}
+            {error && <p className="text-xs text-red-400">{error}</p>}
+        </Card>}
+    </div>;
+
+    return <div className="space-y-4">
+        <Card className="p-4 space-y-3">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                    <h2 className="font-semibold">{mount ? 'Mounts, in summon order' : 'Pet eggs, in summon order'}</h2>
+                    {mount ? <p className="text-xs text-text-muted max-w-2xl">Each summoned mount uses the next mount summon seed, like a forge. List your mounts in the order they came out of the summons, with their substats exactly as shown. A free extra mount (from the free summon chance) comes after the paid ones of that summon and rolls differently: mark it as "Free extra". Usually 8 to 10 mounts pin down the seed. Set the summon level and progress as they were right before #1 was summoned: the page adds every entry after it.</p>
+                    : <p className="text-xs text-text-muted max-w-2xl">Every egg keeps the seed it was summoned with, so the pet inside is decided when you summon the egg, not when you hatch it. List your eggs in the order they came out of the summons: hatched ones with their pet and substats, eggs still waiting as "Not hatched". Usually 8 to 10 hatched pets pin down the seed. Set the summon level and progress as they were right before #1 was summoned: the page adds every entry after it.</p>}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                    {stateFields}
+                    <Select label="Summon size" value={batchSize} onChange={setBatch}>{sizes.map(n => <option key={n} value={n}>x{n}</option>)}</Select>
+                    <label className="block text-xs text-text-secondary space-y-1"><span>{mount ? 'Mounts' : 'Eggs'} to forecast</span><input type="number" min={1} max={AHEAD_MAX} value={ahead} onChange={e => setAhead(e.target.value)} className="w-28 bg-bg-input border border-border rounded-lg px-3 py-2 text-sm" /></label>
+                </div>
+            </div>
+            {cfg && <p className="text-xs text-text-secondary">Now, after the {eggs.length} {mount ? 'mounts' : 'eggs'} below: <b>level {now.level + 1}</b>, progress {now.progress}{now.level + 1 < maxLevel && cfg.required[now.level + 1] ? ` of ${cfg.required[now.level + 1].toLocaleString()}` : ', the top level'}.</p>}
+            <SandboxPanel onReset={() => setSandboxChance(null)} fields={[{ key: 'extraChance', label: mount ? 'Extra mount chance' : 'Extra egg chance', value: chance, profileValue: profileChance, min: 0, ...treeLimits.personal(chanceNode), onChange: (v: number) => setSandboxChance(v) }]} />
+            {editor}
             <div className="flex flex-wrap items-center gap-2">
                 <Button size="sm" variant="secondary" onClick={() => setEggs(list => [...list, blank(list[list.length - 1]?.rarity ?? 0)])}><Plus size={14} className="mr-1" />{mount ? 'Add mount' : 'Add egg'}</Button>
                 {busy ? <Button size="sm" variant="secondary" onClick={stop}><StopCircle size={14} className="mr-1" />Stop</Button>
@@ -419,15 +484,22 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
                     <div className="min-w-[9rem]"><div className="text-sm font-semibold">{petName(rarityName(f.rarity), f.id)}{isTarget(f) && <span className="ml-2 text-xs text-accent-primary">the one you want</span>}</div><div className="text-[11px] text-text-muted">{rarityName(f.rarity)}{f.free && <span className="text-accent-primary"> · free extra</span>}{!mount && ` · hatch ${hours(hatchTime(f.rarity))}`}</div></div>
                     <Stats stats={f.stats} />
                 </div>;
-                return <Card className="p-4 space-y-3">
+                const title = `Step by step: ${route === 'hunt' ? `the way to one ${unit}` : 'the plan'}`;
+                return <>
+                <Card className="p-4 flex flex-wrap items-center justify-between gap-3">
+                    <div className="text-sm"><div className="font-semibold">{title}</div><div className="text-xs text-text-muted">{done ? 'Every step is done.' : `Step ${wizStep + 1} of ${steps.length}: press x${step.size}${step.count > 1 ? ` ${step.count} times` : ' once'}.`}</div></div>
+                    <Button size="sm" onClick={() => setWizOpen(true)}>{wizStep === 0 ? 'Start' : 'Open'} the steps</Button>
+                </Card>
+                {wizOpen && createPortal(<div data-wizard className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4" onClick={e => { if (e.target === e.currentTarget) setWizOpen(false); }}>
+                <div role="dialog" aria-modal="true" aria-label={title} className="bg-bg-primary w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-xl border border-border shadow-2xl p-4 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h2 className="font-semibold">Step by step: {route === 'hunt' ? `the way to one ${unit}` : 'the plan'}</h2>
-                        <span className="text-xs text-text-muted">{done ? 'Done' : `Step ${wizStep + 1} of ${steps.length}`}</span>
+                        <h2 className="font-semibold">{title}</h2>
+                        <div className="flex items-center gap-2"><span className="text-xs text-text-muted">{done ? 'Done' : `Step ${wizStep + 1} of ${steps.length}`}</span><button aria-label="Close" onClick={() => setWizOpen(false)} className="text-text-muted hover:text-text-primary"><X size={18} /></button></div>
                     </div>
                     <div className="h-2 w-full overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-accent-primary transition-[width] duration-200" style={{ width: `${(Math.min(wizStep, steps.length) / steps.length * 100).toFixed(1)}%` }} /></div>
                     {done ? <div className="space-y-2 text-sm">
                         <p>Every step is done. If each {unit} came out as shown, continue from the new seed: the list starts empty at the level and progress you are at now.</p>
-                        <div className="flex flex-wrap gap-2"><Button size="sm" onClick={finishRoute}>Continue from the new seed</Button><Button size="sm" variant="secondary" onClick={() => setWizStep(steps.length - 1)}>Back</Button></div>
+                        <div className="flex flex-wrap gap-2"><Button size="sm" onClick={() => { setWizOpen(false); finishRoute(); }}>Continue from the new seed</Button><Button size="sm" variant="secondary" onClick={() => setWizStep(steps.length - 1)}>Back</Button></div>
                     </div> : <>
                         <div className="rounded-lg border border-accent-primary/40 bg-accent-primary/10 p-3 space-y-1">
                             <div className="text-xs uppercase tracking-wider text-text-muted">Do</div>
@@ -451,7 +523,8 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
                             {steps.length > 1 && <select value={wizStep} onChange={e => setWizStep(Number(e.target.value))} className="bg-bg-input border border-border rounded-lg px-2 py-1 text-xs">{steps.map((x, i) => <option key={i} value={i}>Step {i + 1}: x{x.size}{x.count > 1 ? ` ×${x.count}` : ''}</option>)}</select>}
                         </div>
                     </>}
-                </Card>;
+                </div></div>, document.body)}
+                </>;
             })()}
             <Card className="p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">{mount ? 'Next mounts you summon' : 'Next eggs you summon'}</h2><Button variant="secondary" size="sm" disabled={!listed.length} onClick={exportCsv}><Download size={15} className="mr-1" />Export CSV ({listed.length.toLocaleString()})</Button></div>

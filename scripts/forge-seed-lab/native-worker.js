@@ -28,6 +28,7 @@ return
  if(data.kind==='project'){applyModel(data.job.model);postMessage({kind:'projected',futureLevel:data.job.futureLevel,next:nextRoll(data.startSeed,data.job)});return;}
  if(data.kind==='pets'){applyModel(data.model);postMessage(await recoverPets(data,m=>postMessage(m)));return;}
  if(data.kind==='pets-forecast'){applyModel(data.model);postMessage(petForecast(data));return;}
+ if(data.kind==='pets-locate'){applyModel(data.model);postMessage(petLocate(data,m=>postMessage(m)));return;}
  if(data.kind==='summon-plan'){applyModel(data.model);postMessage(summonPlan(data));return;}
  if(data.kind==='summon-hunt'){applyModel(data.model);postMessage(summonHunt(data));return;}
  if(data.kind==='improve'){applyModel(data.job.model);postMessage(await scanImprove(data));return;}

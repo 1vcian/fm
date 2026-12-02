@@ -5,7 +5,7 @@ const dir = __dirname + '/..';
 const engine = fs.readFileSync(dir + '/engine.js', 'utf8').split('\nconst MODEL_CONFIGS=')[0] + '\n' + fs.readFileSync(dir + '/model-runtime.js', 'utf8').replace('@@MODEL_DATA@@', () => fs.readFileSync(dir + '/model-data.json', 'utf8')) + '\napplyModel({version:"legacy211",ascension:0});\n';
 const source = [engine, ...['lab-core.js', 'worker.js', 'pets.js'].map(n => fs.readFileSync(dir + '/' + n, 'utf8'))].join('\n');
 const context = vm.createContext({ structuredClone, performance, setTimeout, postMessage() {} });
-vm.runInContext(source + '\nglobalThis.api={summonPlan,summonForecast,unitMatches};', context);
+vm.runInContext(source + '\nglobalThis.api={summonPlan,summonForecast,unitMatches,petLocate};', context);
 const a = context.api;
 const versions = JSON.parse(fs.readFileSync(dir + '/../../public/parsed_configs/versions.json', 'utf8'));
 const read = n => JSON.parse(fs.readFileSync(dir + '/../../public/parsed_configs/' + versions[0] + '/' + n, 'utf8'));
@@ -85,3 +85,20 @@ for (let c = 0; c < CASES; c++) {
  checked++;
 }
 console.log('PASS: cheapest way to the first match equals the best of every sequence in', checked, 'cases (' + CASES + ' random)');
+
+// Update seed: two or three consecutive units entered as the game shows them (2 decimals), paid and free extras, mounts and
+// pets, found at the right distance after the saved seed.
+{
+ const crypto = require('node:crypto'), petLib = read('PetLibrary.json'), petRows = Object.values(petLib).map(p => p.PetId), PR = [...new Set(petRows.map(p => p.Rarity))];
+ const petCfg = { kind: 'pet', rarities: PR, lists: PR.map(r => petRows.filter(p => p.Rarity === r).map(p => p.Id)), counts: PR.map(r => unlock[r].NumberOfSecondStats), ascended: true, levels: pets.levels.map(l => PR.map(() => 1 / PR.length)), required: pets.required };
+ let located = 0;
+ for (let c = 0; c < 40; c++) {
+  const cfg = c % 2 ? petCfg : pets, from = crypto.randomBytes(8).readBigUInt64LE(), d = crypto.randomInt(0, 3000), take = 2 + c % 2;
+  const units = a.summonForecast(String(from), cfg, { level: 3, progress: 0, chance: 0.3, batch: [1, 15][c % 2], ahead: d + take }).slice(d, d + take);
+  const eggs = units.map(u => ({ rarity: u.rarity, hatched: true, free: u.free, id: u.id, stats: u.stats.map(x => ({ k: x.k, percent: x.percent.toFixed(2) })) }));
+  const r = a.petLocate({ pets: cfg, eggs, fromSeed: String(from), limit: 5000 });
+  assert.deepEqual([...r.matches], [d], 'located ' + cfg.kind + ' ' + from + ' at ' + d);
+  located++;
+ }
+ console.log('PASS: update seed found the entered units at the right distance in', located, 'random cases (mounts and pets)');
+}
