@@ -27,20 +27,24 @@ type PetEgg = { rarity: number; status: Status; id: number | ''; stats: { k: str
 const AHEAD_MAX = 100000;
 type Saved = { eggs: PetEgg[]; level: string; ascension: string; seed?: string; progress?: string; batch?: string; ahead?: string; filter?: UnitFilter; currency?: string; objective?: Objective; horizon?: string };
 /** A unit matches every part that is set: one of the rarities, one of the units, every substat at least that value. */
-type UnitFilter = { rarities: number[]; ids: string[]; stats: { k: number; min: string }[] };
+/** stats: substats that must be on the unit; perfection: the least % of the most it can roll, for every substat. */
+type UnitFilter = { rarities: number[]; ids: string[]; stats: { k: number }[]; perfection?: number };
 type Objective = 'count' | 'rarity' | 'filter';
 /** Plan budget cap in paid units: the planner keeps one row of states per paid unit. */
 const PLAN_MAX = 20000;
 /** How far the search for one unit looks, in units after the next seed. */
 const HUNT_MAX = 200000;
 const PAGE = 100;
-const noFilter: UnitFilter = { rarities: [], ids: [], stats: [] };
-const filterSet = (f: UnitFilter) => f.rarities.length > 0 || f.ids.length > 0 || f.stats.length > 0;
-const filterData = (f: UnitFilter) => ({ rarities: f.rarities, ids: f.ids, stats: f.stats.map(s => ({ k: s.k, min: Number(s.min.replace(',', '.')) || 0 })) });
-const unitMatches = (u: any, f: UnitFilter) => {
+const noFilter: UnitFilter = { rarities: [], ids: [], stats: [], perfection: 0 };
+const filterSet = (f: UnitFilter) => f.rarities.length > 0 || f.ids.length > 0 || f.stats.length > 0 || (f.perfection ?? 0) > 0;
+const filterData = (f: UnitFilter) => ({ rarities: f.rarities, ids: f.ids, stats: f.stats.map(s => ({ k: s.k, min: 0 })), perfection: (f.perfection ?? 0) / 100 });
+/** Perfection as the list shows it: the substat over the most it can roll. */
+const unitMatches = (u: any, f: UnitFilter, ranges: any) => {
     if (f.rarities.length && !f.rarities.includes(u.rarity)) return false;
     if (f.ids.length && !f.ids.includes(u.rarity + ':' + u.id)) return false;
-    return f.stats.every(s => { const x = u.stats.find((t: any) => t.k === s.k); return x && x.percent >= (Number(s.min.replace(',', '.')) || 0); });
+    if ((f.perfection ?? 0) > 0 && !u.stats.every((x: any) => x.percent >= (f.perfection ?? 0) * ranges[x.k].upper - 1e-9)) return false;
+    const ks = f.stats.map(s => s.k);
+    return !ks.length || (ks.length <= u.stats.length ? ks.every(k => u.stats.some((t: any) => t.k === k)) : u.stats.every((t: any) => ks.includes(t.k)));
 };
 /** Consecutive equal sizes as one step: x50 x3, x1, x15 x2. */
 const runs = (plan: number[]) => plan.reduce<{ size: number; count: number }[]>((out, b) => { const last = out[out.length - 1]; if (last?.size === b) last.count++; else out.push({ size: b, count: 1 }); return out; }, []);
@@ -80,7 +84,7 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
     const profileChance = treeModifiers[chanceNode] || 0, [sandboxChance, setSandboxChance] = useState<number | null>(null), chance = sandboxChance ?? profileChance;
     const [busy, setBusy] = useState(false), [progress, setProgress] = useState<any>(null), [status, setStatus] = useState(''), [error, setError] = useState('');
     const [timeline, setTimeline] = useState<any>(null);
-    const [filter, setFilter] = useState<UnitFilter>(saved?.filter ?? noFilter), [page, setPage] = useState(1);
+    const [filter, setFilter] = useState<UnitFilter>(() => { const f = { ...noFilter, ...saved?.filter }; return { ...f, stats: (f.stats ?? []).map((x: any) => ({ k: x.k })) }; }), [page, setPage] = useState(1);
     const [currency, setCurrency] = useState(saved?.currency ?? ''), [objective, setObjective] = useState<Objective>(saved?.objective ?? 'count');
     // The plan found and the state it was found for: it only applies while the next seed, level, progress and chance are the same.
     const [plan, setPlan] = useState<any>(null), [route, setRoute] = useState<'plan' | 'hunt' | null>(null), [planning, setPlanning] = useState(false);
@@ -224,7 +228,7 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
                         <label className="block text-xs text-text-secondary space-y-1"><span>Summon level at #1</span><input type="number" min={1} max={maxLevel} value={level} onChange={e => setLevel(e.target.value)} className="w-20 bg-bg-input border border-border rounded-lg px-3 py-2 text-sm" /></label>
                         <label className="block text-xs text-text-secondary space-y-1"><span>Level progress at #1</span><input type="number" min={0} value={summonProgress} onChange={e => setSummonProgress(e.target.value)} className="w-24 bg-bg-input border border-border rounded-lg px-3 py-2 text-sm" /></label>
     </>;
-    const listed: any[] = !timeline ? [] : filterSet(filter) ? timeline.future.filter((u: any) => unitMatches(u, filter)) : timeline.future;
+    const listed: any[] = !timeline ? [] : filterSet(filter) ? timeline.future.filter((u: any) => unitMatches(u, filter, model.statRanges)) : timeline.future;
     const sizeOf = (batchNo: number) => routeSizes?.[batchNo - 1] ?? batchSize;
     const toggle = <T,>(list: T[], x: T) => list.includes(x) ? list.filter(y => y !== x) : [...list, x];
     const Totals = ({ t, label, cost }: { t: any; label: string; cost: number }) => <div className="rounded-lg bg-bg-input p-2 text-xs space-y-1">
@@ -362,9 +366,9 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
                     <div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold flex items-center gap-1"><Filter size={13} />Filter</span>{filterSet(filter) && <button onClick={() => setFilter(noFilter)} className="text-xs text-text-muted hover:text-text-primary">Clear</button>}</div>
                     <div className="flex flex-wrap gap-1">{cfg.rarities.map((r, ri) => <button key={r} onClick={() => setFilter(f => ({ ...f, rarities: toggle(f.rarities, ri), ids: f.ids.filter(x => !x.startsWith(ri + ':') || !f.rarities.includes(ri)) }))} className={cn('px-2 py-1 rounded-md text-xs border', filter.rarities.includes(ri) ? 'border-accent-primary text-text-primary' : 'border-transparent text-text-muted')} style={filter.rarities.includes(ri) ? getRarityBgStyle(r) : undefined}>{r}</button>)}</div>
                     {filter.rarities.length > 0 && <div className="flex flex-wrap gap-1">{filter.rarities.flatMap(ri => cfg.lists[ri].map(id => { const key = ri + ':' + id; return <button key={key} title={petName(rarityName(ri), id)} onClick={() => setFilter(f => ({ ...f, ids: toggle(f.ids, key) }))} className={cn('rounded-lg border-2', filter.ids.includes(key) ? 'border-accent-primary' : 'border-transparent opacity-50 hover:opacity-100')}><PetIcon rarity={ri} id={id} size="w-8 h-8" /></button>; }))}<span className="self-center text-[11px] text-text-muted ml-1">{filter.ids.length ? '' : `Any ${unit} of these rarities: pick some to narrow it.`}</span></div>}
-                    <div className="flex flex-wrap gap-1">{STAT_IDS.map((_, k) => model.rollable.includes(k) && <button key={k} onClick={() => setFilter(f => ({ ...f, stats: f.stats.some(s => s.k === k) ? f.stats.filter(s => s.k !== k) : [...f.stats, { k, min: '' }] }))} className={cn(chip, filter.stats.some(s => s.k === k) ? 'border-accent-primary bg-accent-primary/10 text-text-primary' : 'border-border text-text-muted')}>{statName(k)}</button>)}</div>
-                    {filter.stats.length > 0 && <div className="flex flex-wrap gap-2">{filter.stats.map(st => <label key={st.k} className="flex items-center gap-1.5 text-xs"><span>{statName(st.k)} at least</span><input type="text" inputMode="decimal" value={st.min} placeholder="0" onChange={e => { if (/^[0-9.,]*$/.test(e.target.value)) setFilter(f => ({ ...f, stats: f.stats.map(x => x.k === st.k ? { ...x, min: e.target.value } : x) })); }} className="w-20 bg-bg-input border border-border rounded-md px-2 py-1 font-mono" />%</label>)}</div>}
-                    <p className="text-[11px] text-text-muted">{filterSet(filter) ? `${listed.length.toLocaleString()} of ${timeline.future.length.toLocaleString()} ${unit}s match.` : `Showing all ${timeline.future.length.toLocaleString()} ${unit}s.`} Every substat picked must be on the {unit}.</p>
+                    <div className="flex flex-wrap gap-1">{STAT_IDS.map((_, k) => model.rollable.includes(k) && <button key={k} onClick={() => setFilter(f => ({ ...f, stats: f.stats.some(s => s.k === k) ? f.stats.filter(s => s.k !== k) : [...f.stats, { k }] }))} className={cn(chip, filter.stats.some(s => s.k === k) ? 'border-accent-primary bg-accent-primary/10 text-text-primary' : 'border-border text-text-muted')}>{statName(k)}</button>)}</div>
+                                        <label htmlFor={`${unit}-perfection`} className="block space-y-1"><span className="flex items-center justify-between text-xs"><span>Minimum perfection, every substat</span><b className="text-accent-primary">{filter.perfection ?? 0}%</b></span><input id={`${unit}-perfection`} type="range" min={0} max={99} step={1} value={filter.perfection ?? 0} onChange={e => setFilter(f => ({ ...f, perfection: Number(e.target.value) }))} className="w-full !h-auto !border-0 !bg-transparent accent-amber-500" /><span className="block text-[11px] text-text-muted">Perfection is the value over the most that substat can roll, as in brackets next to each substat.</span></label>
+                    <p className="text-[11px] text-text-muted">{filterSet(filter) ? `${listed.length.toLocaleString()} of ${timeline.future.length.toLocaleString()} ${unit}s match.` : `Showing all ${timeline.future.length.toLocaleString()} ${unit}s.`} Substats, order does not matter: up to 2 chosen, the {unit} has them all; 3 or more, every substat of the {unit} is among them. The perfection applies to every substat of the {unit}.</p>
                 </div>
                 <div className="space-y-1">{listed.slice(0, page * PAGE).map((f: any, i: number) => <div key={f.n}>
                     {(i === 0 || listed[i - 1].batch !== f.batch) && <div className="mt-2 mb-1 text-[10px] font-bold uppercase tracking-wider text-text-muted">Summon {f.batch} · x{sizeOf(f.batch)} · level {f.level}</div>}

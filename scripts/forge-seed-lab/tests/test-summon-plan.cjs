@@ -68,7 +68,7 @@ for (let c = 0; c < CASES; c++) {
  const pr = [{ units: 1, cost: Math.round(unitPrice * (1 - cut)) }, { units: 3, cost: Math.round(unitPrice * 3 * (1 - cut * 1.1)) }, { units: 5, cost: Math.round(unitPrice * 5 * (1 - cut * 1.2)) }];
  const opts = { pets, seed, level, progress: 0, chance };
  const ref = a.summonForecast(seed, pets, { level, progress: 0, chance, batch: [1, 3, 5][c % 3], ahead: 25 })[crypto.randomInt(0, 20)];
- const filter = c % 4 === 3 ? { rarities: [ref.rarity] } : { ids: [ref.rarity + ':' + ref.id], stats: [{ k: ref.stats[0].k, min: ref.stats[0].percent }] };
+ const filter = c % 4 === 3 ? { rarities: [ref.rarity] } : c % 4 === 2 ? { rarities: [ref.rarity], perfection: 0.3, stats: [...ref.stats.map(x => ({ k: x.k, min: 0 })), { k: [0, 1, 2, 3, 4, 5, 6].find(k => !ref.stats.some(x => x.k === k)), min: 0 }] } : { ids: [ref.rarity + ':' + ref.id], stats: [{ k: ref.stats[0].k, min: ref.stats[0].percent }] };
  const r = a.summonHunt({ ...opts, horizon: H2, prices: pr, filter });
  let top = null;
  (function walk(st, spent, n) {

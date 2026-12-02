@@ -173,14 +173,20 @@ function unitMatches(u, f) {
  if (!f) return false;
  if (f.rarities?.length && !f.rarities.includes(u.rarity)) return false;
  if (f.ids?.length && !f.ids.includes(u.rarity + ':' + u.id)) return false;
- for (const s of f.stats ?? []) { const x = u.stats.find(t => t.k === s.k); if (!x || x.percent < s.min) return false; }
+ // Perfection (fraction): every substat at least that share of the most it can roll, as the page shows it.
+ if (f.perfection > 0 && !u.stats.every(x => x.percent >= f.perfection * 100 * PRED_CONFIG.statRanges[x.k].upper - 1e-9)) return false;
+ // Substats as the forge target counts them: up to the unit's substat count chosen, the unit has them all; more chosen,
+ // every substat of the unit is among them (any combination).
+ const ks = (f.stats ?? []).map(s => s.k);
+ if (ks.length && (ks.length <= u.stats.length ? !ks.every(k => u.stats.some(t => t.k === k)) : !u.stats.every(t => ks.includes(t.k)))) return false;
+ for (const s of f.stats ?? []) { const x = u.stats.find(t => t.k === s.k); if (s.min > 0 && (!x || x.percent < s.min)) return false; }
  return true;
 }
 function summonPlan(data) {
  const cfg = petConfig(data.pets), o = forecastOptions(data, cfg), K = integer(Number(data.units), 1, 20000, 'Units to buy');
  const sizes = [...new Set((data.sizes ?? [1]).map(Number))].filter(n => Number.isInteger(n) && n > 0 && n <= K).sort((a, b) => b - a);
  if (!sizes.includes(1)) throw Error('Summon sizes must include 1.');
- const filter = data.filter && (data.filter.rarities?.length || data.filter.ids?.length || data.filter.stats?.length) ? data.filter : null;
+ const filter = data.filter && (data.filter.rarities?.length || data.filter.ids?.length || data.filter.stats?.length || data.filter.perfection > 0) ? data.filter : null;
  if (data.objective === 'filter' && !filter) throw Error('Set a filter first.');
  const N = 2 * K, R = cfg.rarities.length, start = BigInt(data.seed), chance = Math.round(o.chance * 1e6);
  // Prefix sums per position: F free rolls won (as a paid unit), CP/CF rarity counts as paid/free, MP/MF filter matches.
@@ -246,7 +252,7 @@ function summonHunt(data) {
  const prices = (data.prices ?? []).map(x => ({ units: Number(x.units), cost: Number(x.cost) })).filter(x => Number.isInteger(x.units) && x.units > 0 && x.cost > 0).sort((a, b) => b.units - a.units);
  if (!prices.some(x => x.units === 1)) throw Error('Summon prices must include size 1.');
  const filter = data.filter;
- if (!filter || !(filter.rarities?.length || filter.ids?.length || filter.stats?.length)) throw Error('Set a filter first.');
+ if (!filter || !(filter.rarities?.length || filter.ids?.length || filter.stats?.length || filter.perfection > 0)) throw Error('Set a filter first.');
  const N = H + prices[0].units * 2 + 2, start = BigInt(data.seed), chance = Math.round(o.chance * 1e6);
  const free = new Uint8Array(N), F = new Int32Array(N + 1), level = new Int32Array(N);
  { let l = o.level, pr = o.progress; for (let p = 0; p < N; p++) { level[p] = l; free[p] = Math.floor(new NativePCG(BigInt.asUintN(64, start + BigInt(p))).uint() * 1000000 / 4294967296) < chance ? 1 : 0; F[p + 1] = F[p] + free[p]; pr++; const need = cfg.required?.[l + 1]; if (l + 1 < cfg.levels.length && need && pr >= need) { pr -= need; l++; } } }
