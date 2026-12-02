@@ -26,6 +26,20 @@ for (const objective of Object.keys(orders)) {
  const top = all.map(p => replay(p, filter)).sort((x, y) => -cmp(x, y, orders[objective]))[0];
  assert.equal(cmp(got, top, orders[objective]), 0, objective + ': ' + JSON.stringify([got, top]));
 }
+// A plan around one unit (must): the best of every sequence that gets the unit at that position in that form, paid or free.
+{ let checked = 0, none = 0;
+  const formAt = (plan, pos) => { const u = a.summonForecast(base.seed, pets, { level: base.level, progress: base.progress, chance: base.chance, plan, batch: 1, ahead: 2 * plan.reduce((s, b) => s + b, 0) }).filter(x => x.batch <= plan.length)[pos]; return u ? u.free : null; };
+  for (let pos = 0; pos < 24; pos += 1) for (const free of [false, true]) for (const objective of Object.keys(orders)) {
+   const fits = all.filter(p => formAt(p, pos) === free);
+   let r = null; try { r = a.summonPlan({ ...base, units: K, sizes, objective, filter, must: { pos, free } }); } catch (e) { assert.equal(fits.length, 0, 'no plan claimed but ' + fits.length + ' fit, pos ' + pos + ' ' + free + ': ' + e.message); none++; continue; }
+   assert.ok(fits.length > 0, 'a plan for an unreachable unit');
+   assert.equal(formAt(r.plan, pos), free, 'the plan does not get the unit in that form');
+   const got = replay(r.plan, filter), top = fits.map(p => replay(p, filter)).sort((x, y) => -cmp(x, y, orders[objective]))[0];
+   assert.equal(cmp(got, top, orders[objective]), 0, 'must ' + pos + ' ' + free + ' ' + objective + ': ' + JSON.stringify([got, top]));
+   checked++;
+  }
+  console.log('PASS: plan around one unit optimal over every sequence in', checked, 'cases;', none, 'unreachable cases refused');
+}
 // The real sizes on a larger budget: never worse than always summoning the same size.
 const big = a.summonPlan({ ...base, units: 2000, sizes: summon.PossibleSummonCount, objective: 'count' });
 for (const b of big.baselines) assert.ok(big.totals.units >= b.totals.units);

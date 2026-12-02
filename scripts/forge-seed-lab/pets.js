@@ -207,6 +207,10 @@ function summonPlan(data) {
  const filter = data.filter && (data.filter.rarities?.length || data.filter.ids?.length || data.filter.stats?.length || data.filter.perfection > 0) ? data.filter : null;
  if (data.objective === 'filter' && !filter) throw Error('Set a filter first.');
  const N = 2 * K, R = cfg.rarities.length, start = BigInt(data.seed), chance = Math.round(o.chance * 1e6);
+ // must = { pos, free }: one unit the plan has to get, as it comes from its seed paid or as a free extra (the way to one
+ // unit found it). Every seed before it is still used, paid or free; the plan picks which for the best score around it.
+ const must = data.must && Number.isInteger(Number(data.must.pos)) ? { pos: Number(data.must.pos), free: !!data.must.free } : null;
+ if (must && must.pos >= N) throw Error('That unit is further than this budget can reach.');
  // Prefix sums per position: F free rolls won (as a paid unit), CP/CF rarity counts as paid/free, MP/MF filter matches.
  const F = new Int32Array(N + 1), CP = Array.from({ length: R }, () => new Int32Array(N + 1)), CF = Array.from({ length: R }, () => new Int32Array(N + 1)), MP = new Int32Array(N + 1), MF = new Int32Array(N + 1);
  let level = o.level, progress = o.progress;
@@ -235,29 +239,37 @@ function summonPlan(data) {
  const g = new Int32Array(D);
  for (let k = 1; k <= K; k++) {
   let a = Infinity, z = -Infinity;
-  for (const b of sizes) if (k - b >= 0) { a = Math.min(a, lo[k - b]); z = Math.max(z, lo[k - b] + cnt[k - b] - 1 + b); }
+  for (const b of sizes) if (k - b >= 0 && cnt[k - b]) { a = Math.min(a, lo[k - b]); z = Math.max(z, lo[k - b] + cnt[k - b] - 1 + b); }
+  if (a === Infinity) { lo[k] = 0; cnt[k] = 0; vals[k] = new Int32Array(0); from[k] = new Int8Array(0); prev[k] = new Int32Array(0); if (k - keep - 1 >= 0) vals[k - keep - 1] = null; continue; }
   const n = z - a + 1, v = new Int32Array(n * D), set = new Uint8Array(n), fr = new Int8Array(n).fill(-1), pv = new Int32Array(n);
   sizes.forEach((b, si) => {
    if (k - b < 0) return;
    const j = k - b, vj = vals[j];
    for (let t = 0; t < cnt[j]; t++) {
+    if (j > 0 && from[j][t] < 0) continue; // a gap inside the layer: no plan ends there
     const e = lo[j] + t, ex = gain(j + e, b, g), idx = e + ex - a;
+    // The unit that must come out: paid in this summon's paid range, or free in its extras, never the other way.
+    if (must) { const P = j + e; if (must.free ? must.pos >= P && must.pos < P + b : must.pos >= P + b && must.pos < P + b + ex) continue; }
     for (let i = 0; i < D; i++) g[i] += vj[t * D + i];
     if (!set[idx] || better(g, 0, v, idx * D)) { v.set(g, idx * D); set[idx] = 1; fr[idx] = si; pv[idx] = e; }
    }
   });
   // Trim the unreachable ends.
-  let s0 = 0, s1 = n - 1; while (!set[s0]) s0++; while (!set[s1]) s1--;
+  let s0 = 0, s1 = n - 1; while (s0 < n && !set[s0]) s0++; while (s1 >= 0 && !set[s1]) s1--;
+  if (s0 > s1) { lo[k] = 0; cnt[k] = 0; vals[k] = new Int32Array(0); from[k] = new Int8Array(0); prev[k] = new Int32Array(0); if (k - keep - 1 >= 0) vals[k - keep - 1] = null; continue; }
   lo[k] = a + s0; cnt[k] = s1 - s0 + 1; vals[k] = v.slice(s0 * D, (s1 + 1) * D); from[k] = fr.slice(s0, s1 + 1); prev[k] = pv.slice(s0, s1 + 1);
   if (k - keep - 1 >= 0) vals[k - keep - 1] = null;
  }
- let best = 0; for (let t = 1; t < cnt[K]; t++) if (better(vals[K], t * D, vals[K], best * D)) best = t;
+ // With a unit to get, only the ends past it count: the route has reached it. Unset slots inside a layer are skipped.
+ const ok = t => from[K][t] >= 0 && (!must || K + lo[K] + t > must.pos);
+ let best = -1; for (let t = 0; t < cnt[K]; t++) if (ok(t) && (best < 0 || better(vals[K], t * D, vals[K], best * D))) best = t;
+ if (best < 0) throw Error(must ? 'No plan with this budget gets that unit: raise the budget.' : 'No plan found.');
  const plan = []; for (let k = K, e = lo[K] + best; k > 0;) { const t = e - lo[k], b = sizes[from[k][t]]; plan.push(b); e = prev[k][t]; k -= b; }
  plan.reverse();
  const totals = list => { const out = { units: 0, extras: 0, matches: 0, rarities: Array(R).fill(0) }; let p = 0; for (const b of list) { const ex = gain(p, b, g); out.units += b + ex; out.extras += ex; for (let r = 0; r < R; r++) out.rarities[r] += CP[r][p + b] - CP[r][p] + CF[r][p + b + ex] - CF[r][p + b]; out.matches += MP[p + b] - MP[p] + MF[p + b + ex] - MF[p + b]; p += b + ex; } return out; };
  // Always the same size, the rest with the next smaller sizes: what the summon screen gives without a plan.
  const fixed = size => { const list = []; let left = K; for (const b of sizes) if (b <= size) while (left >= b) { list.push(b); left -= b; } return list; };
- return { kind: 'plan-done', plan, totals: totals(plan), filtered: !!filter, baselines: sizes.map(b => ({ size: b, plan: fixed(b), totals: totals(fixed(b)) })) };
+ return { kind: 'plan-done', plan, totals: totals(plan), filtered: !!filter, must, baselines: sizes.map(b => ({ size: b, plan: fixed(b), totals: totals(fixed(b)) })) };
 }
 // The cheapest way to the first unit that matches a filter. Positions only move forward, so the states (the position a
 // summon starts at) form a DAG, walked in position order: cost[p] is the least currency that ends a summon at p. A summon

@@ -220,6 +220,14 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
         setPlan(null); setHunt(null); setRoute(null);
         setStatus(`Continuing from seed ${nextSeed}. Add each new ${unit} as it comes out: it is checked against the seed.`);
     }
+    // Removes the seed and the entries saved to this profile (a seed entered on the wrong profile, or a fresh start). The
+    // level, progress and plan inputs stay. Two presses: the first one asks.
+    const [removing, setRemoving] = useState(false);
+    function removeSeed() {
+        stop(); setSeed(''); setEggs([blank()]); setRecent([blank()]); setTimeline(null); setPlan(null); setHunt(null); setRoute(null);
+        setView('main'); setEntriesOpen(true); setRemoving(false); setError('');
+        setStatus(`The ${unit} seed and its entries are removed from this profile.`);
+    }
     // A seed known from elsewhere (an earlier session, a friend's tool): the seed of the next summon and the level and
     // progress of now. It starts an empty list from there, as "Continue from here" does.
     const [manual, setManual] = useState({ seed: '', level: '', progress: '' });
@@ -266,18 +274,20 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
         setPlan(null); setHunt(null); setRoute(null); setView('main');
         setStatus(`Up to date: you summoned ${d.toLocaleString()} ${unit}${d === 1 ? '' : 's'} before the ones you entered. Your list now starts from them.`);
     }
-    function findPlan() {
+    // must: plan around one unit (the one the cheapest way found): it has to come out, and the rest of the budget is
+    // spent for the best score around it.
+    function findPlan(must?: { pos: number; free: boolean; unit: any }) {
         planWorker.current?.terminate(); setPlanning(true); setError('');
         const w = newWorker(); planWorker.current = w;
         w.onmessage = ({ data: r }) => {
             if (planWorker.current !== w) return;
             if (r.kind === 'error') setError(r.message);
-            if (r.kind === 'plan-done') { setPlan({ ...r, key: planKey, objective, units: budgetUnits }); setRoute('plan'); }
+            if (r.kind === 'plan-done') { setPlan({ ...r, key: planKey, objective, units: budgetUnits, target: must ?? null }); setRoute('plan'); }
             if (r.kind === 'error' || r.kind === 'plan-done') { w.terminate(); planWorker.current = null; setPlanning(false); }
         };
         w.onerror = () => { setError('The worker stopped.'); setPlanning(false); };
         const { plan: _p, ...base } = payload();
-        w.postMessage({ ...base, kind: 'summon-plan', seed: nextSeed, units: budgetUnits, sizes, objective, filter: filterSet(filter) ? filterData(filter) : null });
+        w.postMessage({ ...base, kind: 'summon-plan', seed: nextSeed, units: budgetUnits, sizes, objective, filter: filterSet(filter) ? filterData(filter) : null, must: must ? { pos: must.pos, free: must.free } : undefined });
     }
     function findOne() {
         planWorker.current?.terminate(); setHunting(true); setError('');
@@ -374,6 +384,11 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
                     <div className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-green-400" /><h2 className="font-semibold">Your {unit} seed is known</h2></div>
                     <div className="text-xs text-text-secondary">Next {unit} seed <code className="text-accent-primary break-all">{nextSeed}</code></div>
                     <div className="text-xs text-text-secondary">Now at {nowText}. Saved to this profile.</div>
+                    <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">{removing ? <>
+                        <span className="text-text-secondary">Remove this seed and its entries from this profile?</span>
+                        <button onClick={removeSeed} className="font-semibold text-red-400 hover:text-red-300">Remove</button>
+                        <button onClick={() => setRemoving(false)} className="text-text-muted hover:text-text-primary">Keep it</button>
+                    </> : <button onClick={() => setRemoving(true)} className="text-text-muted underline hover:text-text-primary">Remove the saved seed</button>}</div>
                 </div>
                 {view === 'main' ? <Button size="sm" onClick={() => { setView('update'); setStatus(''); setError(''); }}><RefreshCw size={14} className="mr-1" />Summoned more? Update seed</Button>
                     : <Button size="sm" variant="secondary" onClick={() => { stop(); setView('main'); setStatus(''); }}>Back</Button>}
@@ -470,7 +485,7 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
                             {planning ? <Button size="sm" variant="secondary" onClick={() => { planWorker.current?.terminate(); planWorker.current = null; setPlanning(false); }}><StopCircle size={14} className="mr-1" />Stop</Button>
-                                : <Button size="sm" disabled={!budgetUnits || (objective === 'filter' && !filterSet(filter))} onClick={findPlan}><Route size={14} className="mr-1" />Find the best plan</Button>}
+                                : <Button size="sm" disabled={!budgetUnits || (objective === 'filter' && !filterSet(filter))} onClick={() => findPlan()}><Route size={14} className="mr-1" />Find the best plan</Button>}
                             <span className="text-[11px] text-text-muted">{budgetUnits ? `${budgetUnits.toLocaleString()} paid ${unit}s${budgetUnits === PLAN_MAX ? ' (the most it plans at once)' : ''}.` : `Enter your ${currencyName}.`}{costReduction ? ` Cost reduction ${(costReduction * 100).toFixed(2).replace(/\.?0+$/, '')}% from your trees.` : ''}{planning ? ' Large budgets take up to about 20 seconds.' : ''}</span>
                         </div>
                         {objective === 'rarity' && <p className="text-[11px] text-text-muted">Best rarities: the most of the top rarity, then the next one, and so on.</p>}
@@ -490,8 +505,9 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
                     </div>
                 </div>
                 {planLive && <div className="rounded-xl border border-accent-primary/30 p-3 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2"><div className="font-semibold text-sm">The best plan: {plan.plan.length.toLocaleString()} summons</div><Button size="sm" variant={route === 'plan' ? 'secondary' : 'primary'} onClick={() => setRoute(route === 'plan' ? null : 'plan')}>{route === 'plan' ? 'Stop following' : 'Follow this plan'}</Button></div>
+                    <div className="flex flex-wrap items-center justify-between gap-2"><div className="font-semibold text-sm">{plan.target ? <>The best plan around {petName(rarityName(plan.target.unit.rarity), plan.target.unit.id)} (+{(plan.target.pos + 1).toLocaleString()}): </> : 'The best plan: '}{plan.plan.length.toLocaleString()} summons</div><Button size="sm" variant={route === 'plan' ? 'secondary' : 'primary'} onClick={() => setRoute(route === 'plan' ? null : 'plan')}>{route === 'plan' ? 'Stop following' : 'Follow this plan'}</Button></div>
                     <div className="flex flex-wrap gap-1">{runs(plan.plan).slice(0, 400).map((r, i) => <span key={i} className="rounded-md bg-accent-primary/10 border border-accent-primary/30 px-2 py-0.5 text-xs font-mono"><span className="text-text-muted">{i + 1}.</span> x{r.size}{r.count > 1 && <span className="text-text-muted"> ×{r.count}</span>}</span>)}{runs(plan.plan).length > 400 && <span className="text-xs text-text-muted">and {runs(plan.plan).length - 400} more steps.</span>}</div>
+                    {plan.target && <p className="text-xs text-text-secondary">Gets that {unit} ({plan.target.free ? 'as a free extra' : 'paid'}), and spends the rest of your {currencyName} for {objective === 'rarity' ? 'the best rarities' : objective === 'filter' ? 'the most that match step 2' : `the most ${unit}s`} around it. The totals count every {unit} the plan summons, that one included.</p>}
                     <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                         <Totals t={plan.totals} label="This plan" cost={planCost(plan.plan)} />
                         {plan.baselines.map((b: any) => <Totals key={b.size} t={b.totals} label={`Always x${b.size}${b.plan.some((x: number) => x !== b.size) ? ', the rest smaller' : ''}`} cost={planCost(b.plan)} />)}
@@ -505,13 +521,17 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
                         <Stats stats={hunt.hit.unit.stats} />
                     </div>
                     <div className="flex flex-wrap gap-1">{runs(hunt.path).slice(0, 400).map((r, i) => <span key={i} className="rounded-md bg-accent-primary/10 border border-accent-primary/30 px-2 py-0.5 font-mono"><span className="text-text-muted">{i + 1}.</span> x{r.size}{r.count > 1 && <span className="text-text-muted"> ×{r.count}</span>}</span>)}{runs(hunt.path).length > 400 && <span className="text-text-muted">and {runs(hunt.path).length - 400} more steps.</span>}</div>
+                    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border p-2">
+                        <span className="text-text-secondary">Want more than this {unit}? Get it and spend the rest of your {currencyName} ({budgetUnits.toLocaleString()} paid {unit}s) for {objective === 'rarity' ? 'the best rarities' : objective === 'filter' ? 'the most that match' : `the most ${unit}s`} around it (set in "Spend a budget").</span>
+                        <Button size="sm" variant="secondary" disabled={planning || !budgetUnits} onClick={() => findPlan({ pos: hunt.hit.pos, free: hunt.hit.free, unit: hunt.hit.unit })}><Route size={14} className="mr-1" />Plan around this {unit}</Button>
+                    </div>
                     <div className="flex flex-wrap gap-2">{hunt.baselines.map((b: any) => <span key={b.size} className="rounded-lg bg-bg-input px-2 py-1">Always x{b.size}: {b.cost == null ? 'not within reach' : `${b.cost.toLocaleString()} ${currencyName}, ${b.presses.toLocaleString()} summon${b.presses === 1 ? '' : 's'}`}</span>)}</div>
                 </div>}
             </Card>
             {following && steps.length > 0 && (() => {
                 const done = wizStep >= steps.length, step = steps[Math.min(wizStep, steps.length - 1)];
                 const units = timeline.future.filter((u: any) => u.batch >= step.from && u.batch <= step.to);
-                const isTarget = (u: any) => route === 'hunt' && u.n === hunt.hit.pos + 1;
+                const isTarget = (u: any) => (route === 'hunt' && u.n === hunt.hit.pos + 1) || (route === 'plan' && plan?.target && u.n === plan.target.pos + 1);
                 const marked = (u: any) => isTarget(u) || (filterSet(filter) && unitMatches(u, filter, model.statRanges));
                 const stepCost = (pricing.batches.find(b => b.units === step.size)?.cost ?? 0) * step.count;
                 const spentBefore = steps.slice(0, wizStep).reduce((sum, x) => sum + (pricing.batches.find(b => b.units === x.size)?.cost ?? 0) * x.count, 0);
@@ -554,7 +574,7 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
                                 <Row f={f} />
                             </div>)}</div>}
                         </div>
-                        <p className="text-[11px] text-text-muted">{filterSet(filter) || route === 'hunt' ? 'Outlined: matches the filter. ' : ''}If what comes out is different, stop: the seed, level, progress or extra chance above is not right.</p>
+                        <p className="text-[11px] text-text-muted">{filterSet(filter) || route === 'hunt' || plan?.target ? 'Outlined: matches the filter. ' : ''}If what comes out is different, stop: the seed, level, progress or extra chance above is not right.</p>
                         <div className="flex flex-wrap gap-2">
                             <Button size="sm" variant="secondary" disabled={wizStep === 0} onClick={() => setWizStep(n => n - 1)}>Back</Button>
                             <Button size="sm" onClick={() => setWizStep(n => n + 1)}>Done, next step</Button>
