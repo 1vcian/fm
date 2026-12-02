@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Plus, Trash2, Search, StopCircle, X, Download } from 'lucide-react';
+import { Plus, Trash2, Search, StopCircle, X, Download, Filter, Route } from 'lucide-react';
 import { SandboxPanel } from '../UI/SandboxPanel';
 import { useTreeModifiers } from '../../hooks/useCalculatedStats';
 import { useTreeLimits } from '../../hooks/useTreeLimits';
@@ -11,7 +11,7 @@ import { useGameData } from '../../hooks/useGameData';
 import { usePetNames } from '../../hooks/usePetNames';
 import { useProfile } from '../../context/ProfileContext';
 import { useGameDataContext } from '../../context/GameDataContext';
-import { summonLevelsAt, summonLevelsByAscension } from '../../utils/summonEngine';
+import { summonLevelsAt, summonLevelsByAscension, summonPricing } from '../../utils/summonEngine';
 import { cn, getRarityBgStyle } from '../../lib/utils';
 import { STAT_IDS, gamePercent, statName } from './model';
 import { Select } from './RollEditor';
@@ -25,7 +25,23 @@ type Status = 'hatched' | 'egg' | 'free' | 'skip';
 type PetEgg = { rarity: number; status: Status; id: number | ''; stats: { k: string; percent: string }[] };
 /** Forecast length cap: every row is built in the worker and kept in memory for the CSV. */
 const AHEAD_MAX = 100000;
-type Saved = { eggs: PetEgg[]; level: string; ascension: string; seed?: string; progress?: string; batch?: string; ahead?: string };
+type Saved = { eggs: PetEgg[]; level: string; ascension: string; seed?: string; progress?: string; batch?: string; ahead?: string; filter?: UnitFilter; currency?: string; objective?: Objective };
+/** A unit matches every part that is set: one of the rarities, one of the units, every substat at least that value. */
+type UnitFilter = { rarities: number[]; ids: string[]; stats: { k: number; min: string }[] };
+type Objective = 'count' | 'rarity' | 'filter';
+/** Plan budget cap in paid units: the planner keeps one row of states per paid unit. */
+const PLAN_MAX = 20000;
+const PAGE = 100;
+const noFilter: UnitFilter = { rarities: [], ids: [], stats: [] };
+const filterSet = (f: UnitFilter) => f.rarities.length > 0 || f.ids.length > 0 || f.stats.length > 0;
+const filterData = (f: UnitFilter) => ({ rarities: f.rarities, ids: f.ids, stats: f.stats.map(s => ({ k: s.k, min: Number(s.min.replace(',', '.')) || 0 })) });
+const unitMatches = (u: any, f: UnitFilter) => {
+    if (f.rarities.length && !f.rarities.includes(u.rarity)) return false;
+    if (f.ids.length && !f.ids.includes(u.rarity + ':' + u.id)) return false;
+    return f.stats.every(s => { const x = u.stats.find((t: any) => t.k === s.k); return x && x.percent >= (Number(s.min.replace(',', '.')) || 0); });
+};
+/** Consecutive equal sizes as one step: x50 x3, x1, x15 x2. */
+const runs = (plan: number[]) => plan.reduce<{ size: number; count: number }[]>((out, b) => { const last = out[out.length - 1]; if (last?.size === b) last.count++; else out.push({ size: b, count: 1 }); return out; }, []);
 const chip = 'rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors';
 const PERCENT = /^\d+(?:[.,]\d{1,4})?$/;
 const blank = (rarity = 0): PetEgg => ({ rarity, status: 'hatched', id: '', stats: [] });
@@ -62,9 +78,14 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
     const profileChance = treeModifiers[chanceNode] || 0, [sandboxChance, setSandboxChance] = useState<number | null>(null), chance = sandboxChance ?? profileChance;
     const [busy, setBusy] = useState(false), [progress, setProgress] = useState<any>(null), [status, setStatus] = useState(''), [error, setError] = useState('');
     const [timeline, setTimeline] = useState<any>(null);
-    const worker = useRef<Worker | null>(null);
-    useEffect(() => () => worker.current?.terminate(), []);
-    useEffect(() => store(STORAGE, { eggs, level, ascension, seed, progress: summonProgress, batch, ahead }), [STORAGE, eggs, level, ascension, seed, summonProgress, batch, ahead]);
+    const [filter, setFilter] = useState<UnitFilter>(saved?.filter ?? noFilter), [page, setPage] = useState(1);
+    const [currency, setCurrency] = useState(saved?.currency ?? ''), [objective, setObjective] = useState<Objective>(saved?.objective ?? 'count');
+    // The plan found and the state it was found for: it only applies while the next seed, level, progress and chance are the same.
+    const [plan, setPlan] = useState<any>(null), [follow, setFollow] = useState(false), [planning, setPlanning] = useState(false);
+    const worker = useRef<Worker | null>(null), planWorker = useRef<Worker | null>(null);
+    useEffect(() => () => { worker.current?.terminate(); planWorker.current?.terminate(); }, []);
+    useEffect(() => store(STORAGE, { eggs, level, ascension, seed, progress: summonProgress, batch, ahead, filter, currency, objective }), [STORAGE, eggs, level, ascension, seed, summonProgress, batch, ahead, filter, currency, objective]);
+    useEffect(() => setPage(1), [filter, timeline]);
 
     // Rarities in PetLibrary order; pets of each rarity in config order (the Choice list of the hatch).
     const cfg = useMemo(() => {
@@ -84,6 +105,17 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
     const maxLevel = cfg?.levels.length ?? 1;
     const sizes: number[] = summonConfig?.PossibleSummonCount ?? [1], batchSize = Number(batch) || sizes[0] || 1;
     const levelIndex = Math.min(Math.max(1, Number(level) || 1), maxLevel) - 1;
+    // Summon prices as the game charges them (CanAffordSummon: the whole batch rounded once), with the tree's cost reduction.
+    const costNode = mount ? 'MountSummonCost' : 'EggsSummonCost', costReduction = treeModifiers[costNode] || 0;
+    const pricing = useMemo(() => summonPricing(summonConfig, costReduction), [summonConfig, costReduction]);
+    const currencyName = String(summonConfig?.SingleSummonCost?.Currency ?? 'currency').replace(/([a-z])([A-Z])/g, '$1 $2');
+    // Paid units any plan can buy: priced at the dearest unit price among the sizes, so every mix of sizes fits the budget.
+    const dearest = pricing.batches.reduce((m, b) => Math.max(m, b.cost / b.units), 0);
+    const budgetUnits = dearest ? Math.min(PLAN_MAX, Math.floor((Number(currency) || 0) / dearest)) : 0;
+    const planCost = (list: number[]) => list.reduce((sum, b) => sum + (pricing.batches.find(x => x.units === b)?.cost ?? 0), 0);
+    const nextSeed = seed ? String(BigInt.asUintN(64, BigInt(seed) + BigInt(eggs.length))) : '';
+    const planKey = JSON.stringify([nextSeed, levelIndex, summonProgress, chance, ascension]);
+    const planLive = plan && plan.key === planKey, following = follow && planLive;
     const statCount = (rarity: number) => !cfg ? 0 : cfg.ascended ? cfg.counts[cfg.counts.length - 1] : cfg.counts[rarity];
     const sprite = (rarity: number, id: number) => {
         const name = cfg?.rarities[rarity], entry = Object.entries<any>(spriteMapping?.[mount ? 'mounts' : 'pets']?.mapping ?? {}).find(([, v]) => v.rarity === name && v.id === id);
@@ -103,16 +135,16 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
     const complete = (e: PetEgg) => shown(e) && e.stats.filter(s => s.k !== '' && /^\d+(?:[.,]\d{1,4})?$/.test(s.percent.trim())).length === statCount(e.rarity);
     const ready = eggs.filter(complete).length;
     const payload = () => ({
-        pets: cfg, level: levelIndex, progress: Math.max(0, Math.floor(Number(summonProgress) || 0)), chance, batch: batchSize, ahead: aheadCount, model: { version: model.version, ascension: 0 }, modelData: model,
+        pets: cfg, level: levelIndex, progress: Math.max(0, Math.floor(Number(summonProgress) || 0)), chance, batch: batchSize, ahead: aheadCount, plan: following ? plan.plan : undefined, model: { version: model.version, ascension: 0 }, modelData: model,
         eggs: eggs.map(e => e.status === 'skip' ? { skip: true } : e.status === 'egg' ? { rarity: e.rarity, hatched: false } : { rarity: e.rarity, hatched: true, free: e.status === 'free', id: e.id, stats: e.stats }),
     });
     function exportCsv() {
         if (!timeline) return;
         const cell = (x: unknown) => { const t = String(x ?? ''); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
         const head = ['#', 'Seed', 'Summon', 'Summon level', 'Rarity', mount ? 'Mount' : 'Pet', 'Free extra', 'Substats'];
-        const rows = timeline.future.map((f: any) => [f.n, f.seed, f.batch, f.level, rarityName(f.rarity), petName(rarityName(f.rarity), f.id), f.free ? 'yes' : 'no', f.stats.map((x: any) => `${statName(x.k)} ${gamePercent(x.percent)}%`).join('; ')].map(cell).join(','));
+        const rows = listed.map((f: any) => [f.n, f.seed, f.batch, f.level, rarityName(f.rarity), petName(rarityName(f.rarity), f.id), f.free ? 'yes' : 'no', f.stats.map((x: any) => `${statName(x.k)} ${gamePercent(x.percent)}%`).join('; ')].map(cell).join(','));
         const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([[head.join(','), ...rows].join('\n') + '\n'], { type: 'text/csv' }));
-        a.download = `${unit}-forecast-${timeline.future.length}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+        a.download = `${unit}-forecast-${listed.length}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     }
     const stop = () => { worker.current?.terminate(); worker.current = null; setBusy(false); };
     const run = (message: any) => {
@@ -138,10 +170,32 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
         const t = setTimeout(() => run({ kind: 'pets-forecast', seed, ...payload() }), 300);
         return () => clearTimeout(t);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [seed, cfg, eggs, levelIndex, summonProgress, chance, batchSize, aheadCount]);
+    }, [seed, cfg, eggs, levelIndex, summonProgress, chance, batchSize, aheadCount, following]);
+    function findPlan() {
+        planWorker.current?.terminate(); setPlanning(true); setError('');
+        const w = newWorker(); planWorker.current = w;
+        w.onmessage = ({ data: r }) => {
+            if (planWorker.current !== w) return;
+            if (r.kind === 'error') setError(r.message);
+            if (r.kind === 'plan-done') { setPlan({ ...r, key: planKey, objective, units: budgetUnits }); setFollow(true); }
+            if (r.kind === 'error' || r.kind === 'plan-done') { w.terminate(); planWorker.current = null; setPlanning(false); }
+        };
+        w.onerror = () => { setError('The worker stopped.'); setPlanning(false); };
+        const { plan: _p, ...base } = payload();
+        w.postMessage({ ...base, kind: 'summon-plan', seed: nextSeed, units: budgetUnits, sizes, objective, filter: filterSet(filter) ? filterData(filter) : null });
+    }
 
     if (!cfg || (!mount && !eggLibrary)) return <Card className="p-4 text-sm text-text-muted">Loading {unit} data…</Card>;
     const rarityName = (r: number) => cfg.rarities[r];
+    const listed: any[] = !timeline ? [] : filterSet(filter) ? timeline.future.filter((u: any) => unitMatches(u, filter)) : timeline.future;
+    const sizeOf = (batchNo: number) => following ? plan.plan[batchNo - 1] ?? batchSize : batchSize;
+    const toggle = <T,>(list: T[], x: T) => list.includes(x) ? list.filter(y => y !== x) : [...list, x];
+    const Totals = ({ t, label, cost }: { t: any; label: string; cost: number }) => <div className="rounded-lg bg-bg-input p-2 text-xs space-y-1">
+        <div className="font-semibold text-text-primary">{label}</div>
+        <div><b>{t.units.toLocaleString()}</b> {unit}s ({t.extras.toLocaleString()} free) for {cost.toLocaleString()} {currencyName}</div>
+        {plan?.filtered && <div>Matching the filter: <b>{t.matches.toLocaleString()}</b></div>}
+        <div className="flex flex-wrap gap-1">{t.rarities.map((n: number, r: number) => n ? { n, r } : null).filter(Boolean).reverse().map(({ n, r }: any) => <span key={r} className="rounded px-1.5 py-0.5 text-[11px]" style={getRarityBgStyle(rarityName(r))}>{rarityName(r)} {n.toLocaleString()}</span>)}</div>
+    </div>;
     const hatchTime = (r: number) => eggLibrary?.[rarityName(r)]?.HatchTime;
 
     return <div className="space-y-4">
@@ -215,17 +269,47 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
                     </div>)}</div>}
             </Card>}
             <Card className="p-4 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">{mount ? 'Next mounts you summon' : 'Next eggs you summon'}</h2><Button variant="secondary" size="sm" onClick={exportCsv}><Download size={15} className="mr-1" />Export CSV ({timeline.future.length.toLocaleString()})</Button></div>{timeline.future.length > 100 && <p className="text-xs text-text-muted">Showing the first 100 of {timeline.future.length.toLocaleString()}. The CSV has all of them.</p>}
-                <p className="text-xs text-text-muted">In summon order from level {levelIndex + 1} with {Math.max(0, Math.floor(Number(summonProgress) || 0))} progress, summoning x{batchSize} at a time with a {(chance * 100).toFixed(2).replace(/\.?0+$/, '')}% extra chance. Free extras come right after the paid {unit}s of their summon. The level goes up as you summon, so later rows use the new chances. A different summon size or extra chance changes which {unit}s are free and every row after them.</p>
-                <div className="space-y-1">{timeline.future.slice(0, 100).map((f: any, i: number) => <div key={f.n}>
-                    {(i === 0 || timeline.future[i - 1].batch !== f.batch) && <div className="mt-2 mb-1 text-[10px] font-bold uppercase tracking-wider text-text-muted">Summon {f.batch} · level {f.level}</div>}
+                <div className="flex items-center gap-2"><Route size={16} className="text-accent-primary" /><h2 className="font-semibold">Best summon plan</h2></div>
+                <p className="text-xs text-text-muted">Which summon sizes to press, in which order, to get the most out of what you have. The size decides which {unit}s are free extras and moves every {unit} after them, so mixing x{sizes.join(', x')} can give more, or better, {unit}s than always the same size. The plan is exact for the seed, level, progress and extra chance above, and assumes the bulk sizes are unlocked.</p>
+                <div className="flex flex-wrap items-end gap-3">
+                    <label className="block text-xs text-text-secondary space-y-1"><span>{currencyName} you have</span><input type="number" min={0} value={currency} onChange={e => setCurrency(e.target.value)} placeholder="e.g. 5000" className="w-32 bg-bg-input border border-border rounded-lg px-3 py-2 text-sm" /></label>
+                    <div className="space-y-1"><span className="block text-xs text-text-secondary">Aim for</span><div className="flex flex-wrap gap-1">{([['count', `Most ${unit}s`], ['rarity', 'Best rarities'], ['filter', 'Most that match the filter']] as [Objective, string][]).map(([k, label]) => <button key={k} disabled={k === 'filter' && !filterSet(filter)} onClick={() => setObjective(k)} className={cn(chip, objective === k ? 'border-accent-primary bg-accent-primary/10 text-text-primary' : 'border-border text-text-muted', 'disabled:opacity-30')}>{label}</button>)}</div></div>
+                    {planning ? <Button size="sm" variant="secondary" onClick={() => { planWorker.current?.terminate(); planWorker.current = null; setPlanning(false); }}><StopCircle size={14} className="mr-1" />Stop</Button>
+                        : <Button size="sm" disabled={!budgetUnits || (objective === 'filter' && !filterSet(filter))} onClick={findPlan}><Route size={14} className="mr-1" />Find the best plan</Button>}
+                </div>
+                <p className="text-[11px] text-text-muted">{budgetUnits ? `Plans for ${budgetUnits.toLocaleString()} paid ${unit}s${budgetUnits === PLAN_MAX ? ' (the most it plans at once)' : ''}, priced at the dearest size so every mix fits.` : `Enter your ${currencyName}.`}{costReduction ? ` Summon cost reduction ${(costReduction * 100).toFixed(2).replace(/\.?0+$/, '')}% from your trees.` : ''}{objective === 'rarity' ? ' Best rarities: the most of the top rarity, then the next one, and so on.' : ''}{objective === 'filter' ? ' Uses the filter set below.' : ''}{!chance ? ` With a 0% extra chance no ${unit} is free, so every size gives the same ${unit}s: set your extra chance in the sandbox above.` : ''}{planning ? ' Working: large budgets take up to about 20 seconds.' : ''}</p>
+                {plan && !planLive && <p className="text-xs text-amber-400">The seed, level, progress or extra chance changed since this plan: find it again.</p>}
+                {planLive && <div className="space-y-3">
+                    <div className="space-y-1"><div className="text-xs text-text-secondary">Press, in this order ({plan.plan.length.toLocaleString()} summons):</div>
+                        <div className="flex flex-wrap gap-1">{runs(plan.plan).slice(0, 400).map((r, i) => <span key={i} className="rounded-md bg-accent-primary/10 border border-accent-primary/30 px-2 py-0.5 text-xs font-mono"><span className="text-text-muted">{i + 1}.</span> x{r.size}{r.count > 1 && <span className="text-text-muted"> ×{r.count}</span>}</span>)}{runs(plan.plan).length > 400 && <span className="text-xs text-text-muted">and {runs(plan.plan).length - 400} more steps: follow the list below.</span>}</div></div>
+                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                        <Totals t={plan.totals} label="This plan" cost={planCost(plan.plan)} />
+                        {plan.baselines.map((b: any) => <Totals key={b.size} t={b.totals} label={`Always x${b.size}${b.plan.some((x: number) => x !== b.size) ? ', the rest smaller' : ''}`} cost={planCost(b.plan)} />)}
+                    </div>
+                    <label className="text-xs flex items-center gap-2"><input type="checkbox" checked={follow} onChange={e => setFollow(e.target.checked)} />Show the list below as summoned with this plan</label>
+                </div>}
+            </Card>
+            <Card className="p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">{mount ? 'Next mounts you summon' : 'Next eggs you summon'}</h2><Button variant="secondary" size="sm" disabled={!listed.length} onClick={exportCsv}><Download size={15} className="mr-1" />Export CSV ({listed.length.toLocaleString()})</Button></div>
+                <p className="text-xs text-text-muted">In summon order from level {levelIndex + 1} with {Math.max(0, Math.floor(Number(summonProgress) || 0))} progress, {following ? 'summoning with the plan above' : `summoning x${batchSize} at a time`}, with a {(chance * 100).toFixed(2).replace(/\.?0+$/, '')}% extra chance. Free extras come right after the paid {unit}s of their summon. The level goes up as you summon, so later rows use the new chances. A different summon size or extra chance changes which {unit}s are free and every row after them. Raise "{mount ? 'Mounts' : 'Eggs'} to forecast" above to look further.</p>
+                <div className="rounded-xl border border-border p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold flex items-center gap-1"><Filter size={13} />Filter</span>{filterSet(filter) && <button onClick={() => setFilter(noFilter)} className="text-xs text-text-muted hover:text-text-primary">Clear</button>}</div>
+                    <div className="flex flex-wrap gap-1">{cfg.rarities.map((r, ri) => <button key={r} onClick={() => setFilter(f => ({ ...f, rarities: toggle(f.rarities, ri), ids: f.ids.filter(x => !x.startsWith(ri + ':') || !f.rarities.includes(ri)) }))} className={cn('px-2 py-1 rounded-md text-xs border', filter.rarities.includes(ri) ? 'border-accent-primary text-text-primary' : 'border-transparent text-text-muted')} style={filter.rarities.includes(ri) ? getRarityBgStyle(r) : undefined}>{r}</button>)}</div>
+                    {filter.rarities.length > 0 && <div className="flex flex-wrap gap-1">{filter.rarities.flatMap(ri => cfg.lists[ri].map(id => { const key = ri + ':' + id; return <button key={key} title={petName(rarityName(ri), id)} onClick={() => setFilter(f => ({ ...f, ids: toggle(f.ids, key) }))} className={cn('rounded-lg border-2', filter.ids.includes(key) ? 'border-accent-primary' : 'border-transparent opacity-50 hover:opacity-100')}><PetIcon rarity={ri} id={id} size="w-8 h-8" /></button>; }))}<span className="self-center text-[11px] text-text-muted ml-1">{filter.ids.length ? '' : `Any ${unit} of these rarities: pick some to narrow it.`}</span></div>}
+                    <div className="flex flex-wrap gap-1">{STAT_IDS.map((_, k) => model.rollable.includes(k) && <button key={k} onClick={() => setFilter(f => ({ ...f, stats: f.stats.some(s => s.k === k) ? f.stats.filter(s => s.k !== k) : [...f.stats, { k, min: '' }] }))} className={cn(chip, filter.stats.some(s => s.k === k) ? 'border-accent-primary bg-accent-primary/10 text-text-primary' : 'border-border text-text-muted')}>{statName(k)}</button>)}</div>
+                    {filter.stats.length > 0 && <div className="flex flex-wrap gap-2">{filter.stats.map(st => <label key={st.k} className="flex items-center gap-1.5 text-xs"><span>{statName(st.k)} at least</span><input type="text" inputMode="decimal" value={st.min} placeholder="0" onChange={e => { if (/^[0-9.,]*$/.test(e.target.value)) setFilter(f => ({ ...f, stats: f.stats.map(x => x.k === st.k ? { ...x, min: e.target.value } : x) })); }} className="w-20 bg-bg-input border border-border rounded-md px-2 py-1 font-mono" />%</label>)}</div>}
+                    <p className="text-[11px] text-text-muted">{filterSet(filter) ? `${listed.length.toLocaleString()} of ${timeline.future.length.toLocaleString()} ${unit}s match.` : `Showing all ${timeline.future.length.toLocaleString()} ${unit}s.`} Every substat picked must be on the {unit}.</p>
+                </div>
+                <div className="space-y-1">{listed.slice(0, page * PAGE).map((f: any, i: number) => <div key={f.n}>
+                    {(i === 0 || listed[i - 1].batch !== f.batch) && <div className="mt-2 mb-1 text-[10px] font-bold uppercase tracking-wider text-text-muted">Summon {f.batch} · x{sizeOf(f.batch)} · level {f.level}</div>}
                     <div className="flex flex-wrap items-center gap-3 rounded-lg bg-bg-input p-2">
-                        <span className="text-xs text-text-muted w-10">+{f.n}</span>
+                        <span className="text-xs text-text-muted w-12">+{f.n}</span>
                         <PetIcon rarity={f.rarity} id={f.id} size="w-8 h-8" />
                         <div className="min-w-[9rem]"><div className="text-sm font-semibold">{petName(rarityName(f.rarity), f.id)}</div><div className="text-[11px] text-text-muted">{rarityName(f.rarity)}{f.free && <span className="text-accent-primary"> · free extra</span>}{!mount && ` · hatch ${hours(hatchTime(f.rarity))}`}</div></div>
                         <Stats stats={f.stats} />
                     </div>
                 </div>)}</div>
+                {listed.length > page * PAGE && <Button variant="secondary" size="sm" onClick={() => setPage(n => n + 1)}>Show {Math.min(PAGE, listed.length - page * PAGE)} more ({(listed.length - page * PAGE).toLocaleString()} left)</Button>}
             </Card>
         </>}
     </div>;

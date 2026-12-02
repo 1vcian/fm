@@ -120,8 +120,8 @@ function summonForecast(startSeed, cfg, o) {
   if (level + 1 < cfg.levels.length && need && progress >= need) { progress -= need; level++; }
  };
  while (rows.length < o.ahead) {
-  batch++; let extra = 0;
-  for (let i = 0; i < o.batch && rows.length < o.ahead; i++) { const r = new NativePCG(seed); if (Math.floor(r.uint() * 1000000 / 4294967296) < chance) extra++; unit(false); }
+  batch++; let extra = 0; const size = o.plan?.[batch - 1] ?? o.batch;
+  for (let i = 0; i < size && rows.length < o.ahead; i++) { const r = new NativePCG(seed); if (Math.floor(r.uint() * 1000000 / 4294967296) < chance) extra++; unit(false); }
   for (let i = 0; i < extra && rows.length < o.ahead; i++) unit(true);
  }
  return rows;
@@ -133,6 +133,7 @@ function forecastOptions(data, cfg) {
   chance: Math.min(1, Math.max(0, Number(data.chance) || 0)),
   batch: integer(Number(data.batch ?? 1), 1, 1000, 'Summon size'),
   ahead: integer(Number(data.ahead ?? 60), 1, 100000, 'Units ahead'),
+  plan: Array.isArray(data.plan) ? data.plan.map(n => integer(Number(n), 1, 1000, 'Summon size')) : undefined,
  };
 }
 /** Every entered unit (the pet inside each egg not hatched yet), then the next summons from the current state. */
@@ -159,4 +160,77 @@ function petForecast(data) {
  const cfg = petConfig(data.pets), eggs = preparePetEggs(data.eggs, cfg), options = forecastOptions(data, cfg);
  if (!petMatches(BigInt(data.seed), eggs, cfg)) throw Error('The seed no longer matches the entered ' + (cfg.kind === 'mount' ? 'mounts.' : 'pets.'));
  return { kind: 'pets-forecast', timeline: petTimeline(data.seed, eggs, cfg, options) };
+}
+
+// Summon plans. Every unit adds 1 to the progress, paid or free, so the summon level at position p (units after the next
+// seed) is the same on every path; only whether the seed at p is used as a paid unit or as a free extra depends on the
+// summon sizes chosen before it. A summon of size b from position p: paid units p..p+b-1, each rolling the free summon,
+// then one free extra per success at p+b onwards. The best sequence of sizes is found exactly by dynamic programming
+// over (paid units bought, free extras received), which fixes the position.
+// filter = { rarities: [index], ids: ['rarity:id'], stats: [{ k, min }] }: a unit matches every part that is set.
+function unitMatches(u, f) {
+ if (!f) return false;
+ if (f.rarities?.length && !f.rarities.includes(u.rarity)) return false;
+ if (f.ids?.length && !f.ids.includes(u.rarity + ':' + u.id)) return false;
+ for (const s of f.stats ?? []) { const x = u.stats.find(t => t.k === s.k); if (!x || x.percent < s.min) return false; }
+ return true;
+}
+function summonPlan(data) {
+ const cfg = petConfig(data.pets), o = forecastOptions(data, cfg), K = integer(Number(data.units), 1, 20000, 'Units to buy');
+ const sizes = [...new Set((data.sizes ?? [1]).map(Number))].filter(n => Number.isInteger(n) && n > 0 && n <= K).sort((a, b) => b - a);
+ if (!sizes.includes(1)) throw Error('Summon sizes must include 1.');
+ const filter = data.filter && (data.filter.rarities?.length || data.filter.ids?.length || data.filter.stats?.length) ? data.filter : null;
+ if (data.objective === 'filter' && !filter) throw Error('Set a filter first.');
+ const N = 2 * K, R = cfg.rarities.length, start = BigInt(data.seed), chance = Math.round(o.chance * 1e6);
+ // Prefix sums per position: F free rolls won (as a paid unit), CP/CF rarity counts as paid/free, MP/MF filter matches.
+ const F = new Int32Array(N + 1), CP = Array.from({ length: R }, () => new Int32Array(N + 1)), CF = Array.from({ length: R }, () => new Int32Array(N + 1)), MP = new Int32Array(N + 1), MF = new Int32Array(N + 1);
+ let level = o.level, progress = o.progress;
+ for (let p = 0; p < N; p++) {
+  const seed = BigInt.asUintN(64, start + BigInt(p)), free = Math.floor(new NativePCG(seed).uint() * 1000000 / 4294967296) < chance;
+  const rp = eggRarity(seed, cfg, level, true), rf = eggRarity(seed, cfg, level, false);
+  F[p + 1] = F[p] + (free ? 1 : 0);
+  for (let r = 0; r < R; r++) { CP[r][p + 1] = CP[r][p] + (r === rp ? 1 : 0); CF[r][p + 1] = CF[r][p] + (r === rf ? 1 : 0); }
+  MP[p + 1] = MP[p] + (filter && unitMatches(petHatch(seed, cfg, rp, unitPrefix(cfg, false)), filter) ? 1 : 0);
+  MF[p + 1] = MF[p] + (filter && unitMatches(petHatch(seed, cfg, rf, unitPrefix(cfg, true)), filter) ? 1 : 0);
+  progress++; const need = cfg.required?.[level + 1]; if (level + 1 < cfg.levels.length && need && progress >= need) { progress -= need; level++; }
+ }
+ // Score vector, compared left to right: [units, rarities best first, matches] and so on.
+ const D = R + 2, order = data.objective === 'rarity' ? [...Array(R).keys()].map(i => 2 + i).concat([1, 0]) : data.objective === 'filter' ? [0, 1, ...[...Array(R).keys()].map(i => 2 + i)] : [1, ...[...Array(R).keys()].map(i => 2 + i), 0];
+ const gain = (p, b, out) => {
+  const ex = F[p + b] - F[p], q = p + b + ex; const raw = new Int32Array(D);
+  raw[0] = MP[p + b] - MP[p] + MF[q] - MF[p + b]; raw[1] = b + ex;
+  for (let r = 0; r < R; r++) raw[2 + (R - 1 - r)] = CP[r][p + b] - CP[r][p] + CF[r][q] - CF[r][p + b];
+  for (let i = 0; i < D; i++) out[i] = raw[order[i]];
+  return ex;
+ };
+ const better = (a, ai, b, bi) => { for (let i = 0; i < D; i++) { const d = a[ai + i] - b[bi + i]; if (d) return d > 0; } return false; };
+ // layers[k] = { lo, n, vals (n * D), from (size index), prev (extras before) }; values kept for the last max(size) layers.
+ const lo = new Int32Array(K + 1), cnt = new Int32Array(K + 1), from = [], prev = [], vals = new Array(K + 1), keep = sizes[0];
+ lo[0] = 0; cnt[0] = 1; vals[0] = new Int32Array(D); from[0] = new Int8Array(1).fill(-1); prev[0] = new Int32Array(1);
+ const g = new Int32Array(D);
+ for (let k = 1; k <= K; k++) {
+  let a = Infinity, z = -Infinity;
+  for (const b of sizes) if (k - b >= 0) { a = Math.min(a, lo[k - b]); z = Math.max(z, lo[k - b] + cnt[k - b] - 1 + b); }
+  const n = z - a + 1, v = new Int32Array(n * D), set = new Uint8Array(n), fr = new Int8Array(n).fill(-1), pv = new Int32Array(n);
+  sizes.forEach((b, si) => {
+   if (k - b < 0) return;
+   const j = k - b, vj = vals[j];
+   for (let t = 0; t < cnt[j]; t++) {
+    const e = lo[j] + t, ex = gain(j + e, b, g), idx = e + ex - a;
+    for (let i = 0; i < D; i++) g[i] += vj[t * D + i];
+    if (!set[idx] || better(g, 0, v, idx * D)) { v.set(g, idx * D); set[idx] = 1; fr[idx] = si; pv[idx] = e; }
+   }
+  });
+  // Trim the unreachable ends.
+  let s0 = 0, s1 = n - 1; while (!set[s0]) s0++; while (!set[s1]) s1--;
+  lo[k] = a + s0; cnt[k] = s1 - s0 + 1; vals[k] = v.slice(s0 * D, (s1 + 1) * D); from[k] = fr.slice(s0, s1 + 1); prev[k] = pv.slice(s0, s1 + 1);
+  if (k - keep - 1 >= 0) vals[k - keep - 1] = null;
+ }
+ let best = 0; for (let t = 1; t < cnt[K]; t++) if (better(vals[K], t * D, vals[K], best * D)) best = t;
+ const plan = []; for (let k = K, e = lo[K] + best; k > 0;) { const t = e - lo[k], b = sizes[from[k][t]]; plan.push(b); e = prev[k][t]; k -= b; }
+ plan.reverse();
+ const totals = list => { const out = { units: 0, extras: 0, matches: 0, rarities: Array(R).fill(0) }; let p = 0; for (const b of list) { const ex = gain(p, b, g); out.units += b + ex; out.extras += ex; for (let r = 0; r < R; r++) out.rarities[r] += CP[r][p + b] - CP[r][p] + CF[r][p + b + ex] - CF[r][p + b]; out.matches += MP[p + b] - MP[p] + MF[p + b + ex] - MF[p + b]; p += b + ex; } return out; };
+ // Always the same size, the rest with the next smaller sizes: what the summon screen gives without a plan.
+ const fixed = size => { const list = []; let left = K; for (const b of sizes) if (b <= size) while (left >= b) { list.push(b); left -= b; } return list; };
+ return { kind: 'plan-done', plan, totals: totals(plan), filtered: !!filter, baselines: sizes.map(b => ({ size: b, plan: fixed(b), totals: totals(fixed(b)) })) };
 }
