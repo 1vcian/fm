@@ -176,9 +176,10 @@ export interface UserProfile {
             next: unknown;
             savedAt: string;
         };
-        /** Forge Predictor, Pets and Mounts: the entries, the seed and the plan inputs of this profile. */
+        /** Forge Predictor, Pets, Mounts and Skills: the entries, the seed and the plan inputs of this profile. */
         petPredictor?: Record<string, unknown>;
         mountPredictor?: Record<string, unknown>;
+        skillPredictor?: Record<string, unknown>;
         skillCalculatorLevel?: number;
         skillCalculatorTickets?: number;
         // Resource counts also edited from the Clan/Profile "Resources" panel. These are the

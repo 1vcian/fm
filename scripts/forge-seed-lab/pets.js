@@ -14,6 +14,13 @@
 // from SecondaryStatPetUnlockLibrary too (GameConfig + 0x170), the last entry once MountsAscensionLevel >= 1.
 // So the draws of a mount start 2 later (paid) or 1 later (free extra mount) than a hatched pet's: unitPrefix.
 //
+// Skills (binary 2.12.1). SkillSummonFinalizedAction.Execute (RVA 0x7CF21EC): the same summon loop and seed. Per skill,
+// RandomPCG.CreateFromSeed(SummonModel.Seed); a paid skill first rolls the free summon (RollFromCustomStats), then
+// RollRarity on the level's chances (the same SummonLevelConfig.RollRarity as eggs and mounts), then
+// RandomPCG.Choice<Int32Enum> (RVA 0x4B456D8) over the SkillLibrary keys of that rarity (config order): a reservoir pick,
+// NextInt(k) for k = 1..n, keeping the k-th key when it gives 0. Then IncrementSummonCount, as eggs and mounts.
+// A skill has no substats: only its rarity and which skill it is tell seeds apart.
+//
 // cfg (built by the page from the configs) = { kind: 'pet' | 'mount', rarities: [name], lists: [[petId...] per rarity, PetLibrary order],
 //   counts: [NumberOfSecondStats per rarity], ascended: collection ascension >= 1, levels: [[chance per rarity] per summon level],
 //   required: [SummonsRequired per summon level] }
@@ -28,11 +35,12 @@ function petStats(r, count) {
  return stats;
 }
 /** Draws before the Choice: none for a hatch; free roll (paid only) and rarity for a mount. */
-function unitPrefix(cfg, free) { return cfg.kind === 'mount' ? (free ? 1 : 2) : 0; }
+function unitPrefix(cfg, free) { return cfg.kind === 'mount' || cfg.kind === 'skill' ? (free ? 1 : 2) : 0; }
 /** The pet an egg of this rarity hatches into when its RandomSeed is `seed`, or the mount summoned with `seed`. */
 function petHatch(seed, cfg, rarity, prefix = 0) {
  const r = new NativePCG(seed);
  for (let i = 0; i < prefix; i++) r.uint();
+ if (cfg.kind === 'skill') return { rarity, id: r.reservoir(cfg.lists[rarity]), stats: [] };
  const list = cfg.lists[rarity], id = list[r.int(list.length)];
  for (let i = 0; i < 4; i++) r.uint();
  return { rarity, id, stats: petStats(r, petCount(cfg, rarity)) };
@@ -58,7 +66,8 @@ function preparePetEggs(eggs, cfg) {
    const rarity = integer(Number(e.rarity), 0, cfg.lists.length - 1, 'Rarity');
    if (!e.hatched) return { rarity, hatched: false };
    const out = { rarity, hatched: true, prefix: unitPrefix(cfg, !!e.free), stats: [] };
-   if (e.id !== '' && e.id != null) { out.id = Number(e.id); if (!cfg.lists[rarity].includes(out.id)) throw Error('This pet is not of that rarity.'); }
+   if (e.id !== '' && e.id != null) { out.id = cfg.kind === 'skill' ? String(e.id) : Number(e.id); if (!cfg.lists[rarity].includes(out.id)) throw Error('This ' + unitWord(cfg) + ' is not of that rarity.'); }
+   if (cfg.kind === 'skill') return out;
    for (const s of e.stats ?? []) {
     if (s.k === '' || s.k == null || String(s.percent ?? '').trim() === '') continue;
     const k = Number(s.k); if (!PRED_CONFIG.rollable.includes(k)) throw Error('Unknown substat.');
@@ -71,6 +80,90 @@ function preparePetEggs(eggs, cfg) {
   } catch (err) { throw Error('Egg #' + (i + 1) + ': ' + err.message); }
  });
 }
+function unitWord(cfg) { return cfg.kind === 'mount' || cfg.kind === 'skill' ? cfg.kind : 'pet'; }
+/** The level index of each unit from a start level and progress: every unit adds 1 progress (IncrementSummonCount). */
+function levelsFrom(cfg, level, progress, n) {
+ const out = new Int32Array(n); let l = level, pr = progress;
+ for (let i = 0; i < n; i++) { out[i] = l; pr++; const need = cfg.required?.[l + 1]; if (l + 1 < cfg.levels.length && need && pr >= need) { pr -= need; l++; } }
+ return out;
+}
+function rarityIntervals(row, rarity) {
+ let total = 0, low = 0, high = -1;
+ for (let a = 0; a < row.length; a++) { const before = total; total += Math.round(row[a] * Q); if (a === rarity) { low = before; high = total - 1; } }
+ const v = []; if (low <= high) v.push([low, Math.min(Q - 1, high)]); if (rarity === 0 && total < Q) v.push([total, Q - 1]); return v;
+}
+// Skills: the rarity draw is the main evidence (one 32-bit output per skill, against that level's chances), the reservoir
+// pick adds NextInt(2..n). The anchor is the rarity draw of the paid skills (position 1) or of the free ones (position 0),
+// whichever has more. Its top 37 state bits (the ones a PCG output depends on: 5 rotation bits and 32 xorshift bits) are
+// searched bit by bit from the top, keeping a prefix only while every skill at that position can still give its rarity;
+// the known bits of each output are checked against the rarity interval. The low 27 bits then go through recover()'s
+// second phase with every other draw as a filter.
+// eggs: prepared entries with lv (level index of each).
+function skillPlan(eggs, cfg) {
+ const known = eggs.map((o, i) => ({ o, i })).filter(({ o }) => !o.skip && o.hatched);
+ if (!known.length) throw Error('Enter at least one skill.');
+ const pos0 = o => o.prefix === 1 ? 0 : 1, ints = o => rarityIntervals(cfg.levels[o.lv], o.rarity), width = o => ints(o).reduce((s, [l, h]) => s + h - l + 1, 0);
+ const byPos = new Map(); for (const k of known) { const p = pos0(k.o); if (!byPos.has(p)) byPos.set(p, []); byPos.get(p).push(k); }
+ const [pa, group] = [...byPos.entries()].sort((a, b) => b[1].length - a[1].length || a[0] - b[0])[0];
+ const ai = group.reduce((m, k) => width(k.o) < width(m.o) ? k : m, group[0]).i;
+ const { a: K, b: O } = affineAt(pa), inverseK = inverseOdd(K);
+ const anchor = { index: ai, intervals: ints(eggs[ai]), width: width(eggs[ai]) };
+ const first = group.map(({ o, i }) => { const delta = K * BigInt(i - ai) & MASK64; return { i, hi: Number(delta >> 27n), low: Number(delta & ((1n << 27n) - 1n)), intervals: ints(o), width: width(o) }; }).sort((a, b) => a.width - b.width);
+ const filters = []; const add = (pos, i, props) => { const { a, b } = affineAt(pos), m = a * inverseK & MASK64, constant = (b - m * O + a * BigInt(i - ai)) & MASK64; filters.push({ m, constant, ...props }); };
+ for (const { o, i } of known) {
+  const p = pos0(o), list = cfg.lists[o.rarity], n = list.length;
+  if (p !== pa) add(p, i, { intervals: ints(o), weight: width(o) / Q });
+  if (o.id == null) continue;
+  const idx = list.indexOf(o.id); // NextInt(k) right after the rarity draw, k = 1..n: 0 at k = idx + 1, not 0 after it
+  if (idx > 0) add(p + idx + 1, i, { mod: idx + 1, equal: true, weight: 1 / (idx + 1) });
+  for (let k = idx + 2; k <= n; k++) add(p + k, i, { mod: k, equal: false, weight: (k - 1) / k });
+ }
+ filters.sort((a, b) => a.weight - b.weight);
+ const cons = group.filter(({ o }) => width(o) < Q).map(({ o, i }) => ({ D: K * BigInt(i - ai) & MASK64, intervals: ints(o), w: width(o) })).sort((a, b) => a.w - b.w);
+ if (!cons.length) throw Error('Not enough skills yet to pin down the seed. Add the next summoned skill: the search starts again by itself.');
+ const hs = [];
+ const ok = (t, X) => {
+  if (t < 5) return true;
+  const shift = BigInt(64 - t), maskT = (1n << BigInt(t)) - 1n;
+  for (const c of cons) {
+   let good = false;
+   for (let carry = 0n; carry < 2n && !good; carry++) {
+    const St = (X + (c.D >> shift) + carry) & maskT, r = Number(St >> BigInt(t - 5));
+    const bit = k => Number((St >> BigInt(k - (64 - t))) & 1n);
+    let M = 0, V = 0;
+    for (let j = 0; j < 32; j++) {
+     const k1 = 27 + j, k2 = 45 + j;
+     if (k1 < 64 - t || (k2 <= 63 && k2 < 64 - t)) continue;
+     const xs = bit(k1) ^ (k2 <= 63 ? bit(k2) : 0);
+     // The game rotates with an add (binary: add w10, w10, w12): at r = 0 the output is 2x, bit 0 clear.
+     if (r === 0) { if (j === 31) continue; M |= 1 << (j + 1); if (xs) V |= 1 << (j + 1); continue; }
+     const q = (j - r + 32) % 32; M |= 1 << q; if (xs) V |= 1 << q;
+    }
+    if (r === 0) M |= 1;
+    if (fitsMasked(c.intervals, M >>> 0, V >>> 0)) good = true;
+   }
+   if (!good) return false;
+  }
+  return true;
+ };
+ (function dfs(t, X) {
+  if (t === 37) { hs.push(Number(X)); if (hs.length > 4000000) throw Error('Not enough skills yet to pin down the seed. Add the next summoned skill: the search starts again by itself.'); return; }
+  for (const b of [0n, 1n]) { const Y = (X << 1n) | b; if (ok(t + 1, Y)) dfs(t + 1, Y); }
+ })(0, 0n);
+ return { anchor, K, O, inverseK, first, filters, hs };
+}
+/** Smallest v >= lo with (v & M) == V, or -1. */
+function minFit(lo, M, V) {
+ if (((lo & M) >>> 0) === V) return lo;
+ let hc = -1; for (let b = 31; b >= 0; b--) if (((M >>> b) & 1) && ((lo >>> b) & 1) !== ((V >>> b) & 1)) { hc = b; break; }
+ for (let b = hc; b < 32; b++) {
+  const m = (M >>> b) & 1; if ((lo >>> b) & 1) continue; if (m && !((V >>> b) & 1)) continue; if (b === hc && !(m && ((V >>> b) & 1))) continue;
+  const above = b === 31 ? 0 : (lo >>> (b + 1)) << (b + 1), below = b === 0 ? 0 : (V & ((1 << b) - 1));
+  return (above | (1 << b) | below) >>> 0;
+ }
+ return -1;
+}
+function fitsMasked(intervals, M, V) { for (const [lo, hi] of intervals) { const v = minFit(lo, M, V); if (v >= 0 && v <= hi) return true; } return false; }
 function petComplete(e, cfg) { return !e.skip && e.hatched && e.stats.length > 0 && e.stats.length === petCount(cfg, e.rarity); }
 function petPlan(eggs, cfg) {
  // Each complete pet gives one value draw per substat, at n+5 and n+7 (n = draws before the Choice, plus the Choice's one).
@@ -98,7 +191,9 @@ function petPlan(eggs, cfg) {
 function petMatches(seed, eggs, cfg) {
  for (let i = 0; i < eggs.length; i++) {
   const o = eggs[i]; if (o.skip || !o.hatched) continue;
-  const p = petHatch(BigInt.asUintN(64, seed + BigInt(i)), cfg, o.rarity, o.prefix);
+  const s = BigInt.asUintN(64, seed + BigInt(i));
+  if (cfg.kind === 'skill' && eggRarity(s, cfg, o.lv, o.prefix === 2) !== o.rarity) return false;
+  const p = petHatch(s, cfg, o.rarity, o.prefix);
   if (o.id != null && p.id !== o.id) return false;
   if (!statsMatch(p.stats, o.stats)) return false;
  }
@@ -143,23 +238,29 @@ function petTimeline(start, eggs, cfg, o) {
  const entered = eggs.map((e, i) => e.skip ? { egg: i + 1, skip: true } : { egg: i + 1, seed: String(seedAt(i)), hatched: e.hatched, free: e.prefix === 1, ...petHatch(seedAt(i), cfg, e.rarity, e.prefix ?? 0) });
  return { nextSeed: String(seedAt(eggs.length)), entered, future: summonForecast(seedAt(eggs.length), cfg, o) };
 }
+/** Skills need the level of each entry: from the level and progress before #1 (startLevel, startProgress). */
+function withLevels(eggs, cfg, level, progress) {
+ if (cfg.kind !== 'skill') return eggs;
+ const lv = levelsFrom(cfg, integer(Number(level), 0, cfg.levels.length - 1, 'Summon level'), integer(Number(progress ?? 0), 0, 1e9, 'Summon progress'), eggs.length);
+ return eggs.map((o, i) => o.skip ? o : { ...o, lv: lv[i] });
+}
 async function recoverPets(data, emit) {
- const cfg = petConfig(data.pets), eggs = preparePetEggs(data.eggs, cfg);
+ const cfg = petConfig(data.pets), eggs = withLevels(preparePetEggs(data.eggs, cfg), cfg, data.startLevel, data.startProgress);
  if (eggs.some(o => o.hatched && o.stats.some(st => { const [lo, hi] = numericIntervals(st); return lo > hi; }))) return { kind: 'pets-done', complete: true, count: 0, seeds: [], reason: 'A substat is outside the range it can roll.' };
  const options = forecastOptions(data, cfg);
  const result = await recover({}, emit, {
-  plan: petPlan(eggs, cfg),
+  plan: cfg.kind === 'skill' ? skillPlan(eggs, cfg) : petPlan(eggs, cfg),
   matches: seed => petMatches(seed, eggs, cfg),
   next: () => ({}),
-  more: cfg.kind === 'mount' ? 'Not enough mounts yet to pin down the seed. Add the next summoned mount: the search starts again by itself.' : 'Not enough pets yet to pin down the seed. Add the next hatched pet: the search starts again by itself.',
+  more: cfg.kind === 'skill' ? 'Not enough skills yet to pin down the seed. Add the next summoned skill: the search starts again by itself.' : cfg.kind === 'mount' ? 'Not enough mounts yet to pin down the seed. Add the next summoned mount: the search starts again by itself.' : 'Not enough pets yet to pin down the seed. Add the next hatched pet: the search starts again by itself.',
  });
  const out = { ...result, kind: 'pets-done', projections: undefined };
  if (result.count === 1) out.timeline = petTimeline(result.seeds[0], eggs, cfg, options);
  return out;
 }
 function petForecast(data) {
- const cfg = petConfig(data.pets), eggs = preparePetEggs(data.eggs, cfg), options = forecastOptions(data, cfg);
- if (!petMatches(BigInt(data.seed), eggs, cfg)) throw Error('The seed no longer matches the entered ' + (cfg.kind === 'mount' ? 'mounts.' : 'pets.'));
+ const cfg = petConfig(data.pets), eggs = withLevels(preparePetEggs(data.eggs, cfg), cfg, data.startLevel, data.startProgress), options = forecastOptions(data, cfg);
+ if (!petMatches(BigInt(data.seed), eggs, cfg)) throw Error('The seed no longer matches the entered ' + unitWord(cfg) + 's.');
  return { kind: 'pets-forecast', timeline: petTimeline(data.seed, eggs, cfg, options) };
 }
 
@@ -168,6 +269,7 @@ function petForecast(data) {
 // the id and substats are checked; at least one entry needs all its substats.
 function petLocate(data, emit) {
  const cfg = petConfig(data.pets), eggs = preparePetEggs(data.eggs, cfg);
+ if (cfg.kind === 'skill') return skillLocate(data, eggs, cfg, emit);
  if (!eggs.some(o => petComplete(o, cfg))) throw Error(cfg.kind === 'mount' ? 'Enter all the substats of at least one mount.' : 'Enter all the substats of at least one hatched pet.');
  const from = BigInt(data.fromSeed), limit = integer(Number(data.limit), 1, 100000000, 'Summons to search'), found = [], t0 = Date.now();
  // The most telling entry first: a complete one rejects almost every position on its own.
@@ -175,6 +277,29 @@ function petLocate(data, emit) {
  for (let d = 0; d < limit; d++) {
   let ok = true;
   for (const i of order) { const o = eggs[i], p = petHatch(BigInt.asUintN(64, from + BigInt(d + i)), cfg, o.rarity, o.prefix); if ((o.id != null && p.id !== o.id) || !statsMatch(p.stats, o.stats)) { ok = false; break; } }
+  if (ok && found.push(d) >= 20) return { kind: 'pets-located', matches: found, scanned: d + 1, limit };
+  if (emit && d % 50000 === 49999) emit({ kind: 'progress', progress: (d + 1) / limit, phase: 'Searching forward', elapsed: Date.now() - t0 });
+ }
+ return { kind: 'pets-located', matches: found, scanned: limit, limit };
+}
+
+// Skills: the level at the saved position (data.level, data.progress) moves on with every unit, so each place d checks
+// every entered skill's rarity at its own level, and which skill it is.
+function skillLocate(data, eggs, cfg, emit) {
+ const order = eggs.map((o, i) => i).filter(i => !eggs[i].skip && eggs[i].hatched);
+ if (!order.length) throw Error('Enter at least one skill.');
+ const from = BigInt(data.fromSeed), limit = integer(Number(data.limit), 1, 100000000, 'Summons to search'), found = [], t0 = Date.now();
+ // Level at each place: where it changes (at most once per level), then the same to the end.
+ const start = integer(Number(data.level), 0, cfg.levels.length - 1, 'Summon level'), changes = [];
+ { let l = start, pr = integer(Number(data.progress ?? 0), 0, 1e9, 'Summon progress'), n = 0; while (l + 1 < cfg.levels.length && cfg.required?.[l + 1]) { const need = cfg.required[l + 1], steps = Math.max(1, need - pr); n += steps; if (n > limit + eggs.length) break; pr = pr + steps - need; l++; changes.push([n, l]); } }
+ const levelAt = n => { let l = start; for (const [at, lv] of changes) { if (n >= at) l = lv; else break; } return l; };
+ for (let d = 0; d < limit; d++) {
+  let ok = true;
+  for (const i of order) {
+   const o = eggs[i], s = BigInt.asUintN(64, from + BigInt(d + i));
+   if (eggRarity(s, cfg, levelAt(d + i), o.prefix === 2) !== o.rarity) { ok = false; break; }
+   if (o.id != null && petHatch(s, cfg, o.rarity, o.prefix).id !== o.id) { ok = false; break; }
+  }
   if (ok && found.push(d) >= 20) return { kind: 'pets-located', matches: found, scanned: d + 1, limit };
   if (emit && d % 50000 === 49999) emit({ kind: 'progress', progress: (d + 1) / limit, phase: 'Searching forward', elapsed: Date.now() - t0 });
  }
@@ -201,9 +326,9 @@ function unitMatches(u, f) {
  return true;
 }
 function summonPlan(data) {
- const cfg = petConfig(data.pets), o = forecastOptions(data, cfg), K = integer(Number(data.units), 1, 20000, 'Units to buy');
+ const cfg = petConfig(data.pets), o = forecastOptions(data, cfg); let K = integer(Number(data.units), 1, 20000, 'Units to buy');
  const sizes = [...new Set((data.sizes ?? [1]).map(Number))].filter(n => Number.isInteger(n) && n > 0 && n <= K).sort((a, b) => b - a);
- if (!sizes.includes(1)) throw Error('Summon sizes must include 1.');
+ if (!sizes.length) throw Error('No summon size fits this budget.');
  const filter = data.filter && (data.filter.rarities?.length || data.filter.ids?.length || data.filter.stats?.length || data.filter.perfection > 0) ? data.filter : null;
  if (data.objective === 'filter' && !filter) throw Error('Set a filter first.');
  const N = 2 * K, R = cfg.rarities.length, start = BigInt(data.seed), chance = Math.round(o.chance * 1e6);
@@ -261,8 +386,12 @@ function summonPlan(data) {
   if (k - keep - 1 >= 0) vals[k - keep - 1] = null;
  }
  // With a unit to get, only the ends past it count: the route has reached it. Unset slots inside a layer are skipped.
- const ok = t => from[K][t] >= 0 && (!must || K + lo[K] + t > must.pos);
- let best = -1; for (let t = 0; t < cnt[K]; t++) if (ok(t) && (best < 0 || better(vals[K], t * D, vals[K], best * D))) best = t;
+ // Sizes without x1 (skills: x5, x75, x250) cannot always spend the budget to the last unit: the most paid units a mix of
+ // them reaches, with a plan that ends there, is the budget. Values are kept back to K - sizes[0], so that is how far it looks.
+ const ok = (k, t) => (k === 0 || from[k][t] >= 0) && (!must || k + lo[k] + t > must.pos);
+ let KK = K, best = -1;
+ for (; KK >= Math.max(1, K - keep); KK--) { if (!vals[KK]) continue; for (let t = 0; t < cnt[KK]; t++) if (ok(KK, t) && (best < 0 || better(vals[KK], t * D, vals[KK], best * D))) best = t; if (best >= 0) break; }
+ if (best >= 0 && KK !== K) K = KK;
  if (best < 0) throw Error(must ? 'No plan with this budget gets that unit: raise the budget.' : 'No plan found.');
  const plan = []; for (let k = K, e = lo[K] + best; k > 0;) { const t = e - lo[k], b = sizes[from[k][t]]; plan.push(b); e = prev[k][t]; k -= b; }
  plan.reverse();
@@ -280,7 +409,7 @@ function summonPlan(data) {
 function summonHunt(data) {
  const cfg = petConfig(data.pets), o = forecastOptions(data, cfg), H = integer(Number(data.horizon), 1, 200000, 'Units to look ahead');
  const prices = (data.prices ?? []).map(x => ({ units: Number(x.units), cost: Number(x.cost) })).filter(x => Number.isInteger(x.units) && x.units > 0 && x.cost > 0).sort((a, b) => b.units - a.units);
- if (!prices.some(x => x.units === 1)) throw Error('Summon prices must include size 1.');
+ if (!prices.length) throw Error('No summon prices.');
  const filter = data.filter;
  if (!filter || !(filter.rarities?.length || filter.ids?.length || filter.stats?.length || filter.perfection > 0)) throw Error('Set a filter first.');
  const N = H + prices[0].units * 2 + 2, start = BigInt(data.seed), chance = Math.round(o.chance * 1e6);
