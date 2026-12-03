@@ -545,6 +545,12 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
                 const stepCost = (pricing.batches.find(b => b.units === step.size)?.cost ?? 0) * step.count;
                 const spentBefore = steps.slice(0, wizStep).reduce((sum, x) => sum + (pricing.batches.find(b => b.units === x.size)?.cost ?? 0) * x.count, 0);
                 const compact = units.length > 20, hits = units.filter(marked);
+                // Pets: new eggs go last (EggSummonFinalizedAction.Execute appends to PlayerPetCollectionModel.Eggs), and the
+                // pets screen (PetCollectionUiView.UpdateUi) sorts by rarity, highest first, with pets before eggs and eggs of a
+                // rarity in that list order. So right after its summon a marked egg is this far from the back of its rarity's
+                // eggs; hatching an older egg first does not move it, so they are listed oldest first.
+                const fromBack = (f: any) => units.filter((u: any) => u.batch === f.batch && u.n > f.n && u.rarity === f.rarity).length + 1;
+                const nth = (n: number) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
                 const Row = ({ f }: { f: any }) => <div className={cn('flex flex-wrap items-center gap-3 rounded-lg bg-bg-input p-2', marked(f) && 'ring-2 ring-accent-primary')}>
                     <span className="text-xs text-text-muted w-12">+{f.n}</span>
                     <PetIcon rarity={f.rarity} id={f.id} size="w-8 h-8" />
@@ -583,6 +589,11 @@ export function PetPredictor({ model, kind = 'pet' }: { model: any; kind?: 'pet'
                                 <Row f={f} />
                             </div>)}</div>}
                         </div>
+                        {pet && hits.length > 0 && <div className="rounded-lg border border-accent-primary/40 p-3 space-y-1">
+                            <div className="text-xs uppercase tracking-wider text-text-muted">Then hatch</div>
+                            {hits.map((f: any) => <div key={f.n} className="flex flex-wrap items-center gap-2 text-sm"><PetIcon rarity={f.rarity} id={f.id} size="w-7 h-7" /><span>{step.count > 1 ? `After summon ${f.batch}: the ` : 'The '}<b>{nth(fromBack(f))} {rarityName(f.rarity)} egg from the back</b>: {petName(rarityName(f.rarity), f.id)} (+{f.n})</span></div>)}
+                            <p className="text-[11px] text-text-muted">In your pets screen, eggs are sorted by rarity and keep the order you summoned them in, so new ones go last. Hatch each one right after its summon, in this order, or put it in a hatch slot: eggs in a hatch slot leave the list. Every later egg of the same rarity pushes it one place back.</p>
+                        </div>}
                         <p className="text-[11px] text-text-muted">{filterSet(filter) || route === 'hunt' || plan?.target ? 'Outlined: matches the filter. ' : ''}If what comes out is different, stop: the seed, level, progress or extra chance above is not right.</p>
                         <div className="flex flex-wrap gap-2">
                             <Button size="sm" variant="secondary" disabled={wizStep === 0} onClick={() => setWizStep(n => n - 1)}>Back</Button>
