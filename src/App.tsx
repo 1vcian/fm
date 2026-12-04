@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { GameDataProvider, useGameDataContext } from './context/GameDataContext';
 import { ProfileProvider } from './context/ProfileContext';
@@ -47,7 +47,6 @@ import AchievementsWiki from './pages/AchievementsWiki';
 import SecondaryStatsWiki from './pages/SecondaryStatsWiki';
 import MissionsWiki from './pages/MissionsWiki';
 import MissionSolo from './pages/MissionSolo';
-
 
 /** Developer pages (Verify) exist only with ?debug=true; anyone else lands on the profile. */
 function DebugOnly({ children }: { children: ReactNode }) {

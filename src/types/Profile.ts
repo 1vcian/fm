@@ -165,15 +165,6 @@ export interface UserProfile {
             autoForgeSummons?: number;
             autoForgeInterval?: number;
         };
-            version: string;
-            ascension: number;
-            forgeLevel: number;
-            startSeed: string;
-            currentSeed: string;
-            job: unknown;
-            next: unknown;
-            savedAt: string;
-        };
         skillCalculatorLevel?: number;
         skillCalculatorTickets?: number;
         // Resource counts also edited from the Clan/Profile "Resources" panel. These are the
