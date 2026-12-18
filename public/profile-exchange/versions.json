@@ -1,14 +1,17 @@
 {
   "format": "fm-profile",
   "current": 1,
-  "supported": [1],
+  "supported": [
+    1
+  ],
   "docs": {
     "1": "https://1vcian.me/fm/profile-exchange/v1.md"
   },
   "api": {
     "base": "https://cwnrucmlxzxzoamyjbhq.supabase.co/rest/v1/rpc/",
     "read": "profile_link_read",
-    "push": "profile_link_push"
+    "push": "profile_link_push",
+    "publishableKey": "sb_publishable_NRMpnd1njuXOy2I_TAADQw_hRMdLPor"
   },
   "configs": {
     "versions": "https://1vcian.me/fm/parsed_configs/versions.json",
