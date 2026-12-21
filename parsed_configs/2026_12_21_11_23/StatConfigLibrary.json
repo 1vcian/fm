@@ -1,0 +1,65 @@
+{
+  "{'StatType': 'HealthRegen', 'StatNature': 'Multiplier'}": {
+    "UniqueStat": {
+      "StatType": "HealthRegen",
+      "StatNature": "Multiplier"
+    },
+    "DefaultValue": 0.0
+  },
+  "{'StatType': 'LifeSteal', 'StatNature': 'Multiplier'}": {
+    "UniqueStat": {
+      "StatType": "LifeSteal",
+      "StatNature": "Multiplier"
+    },
+    "DefaultValue": 0.0
+  },
+  "{'StatType': 'CriticalChance', 'StatNature': 'Multiplier'}": {
+    "UniqueStat": {
+      "StatType": "CriticalChance",
+      "StatNature": "Multiplier"
+    },
+    "DefaultValue": 0.0
+  },
+  "{'StatType': 'BlockChance', 'StatNature': 'Multiplier'}": {
+    "UniqueStat": {
+      "StatType": "BlockChance",
+      "StatNature": "Multiplier"
+    },
+    "DefaultValue": 0.0
+  },
+  "{'StatType': 'DoubleDamageChance', 'StatNature': 'Multiplier'}": {
+    "UniqueStat": {
+      "StatType": "DoubleDamageChance",
+      "StatNature": "Multiplier"
+    },
+    "DefaultValue": 0.0
+  },
+  "{'StatType': 'FreebieChance', 'StatNature': 'Multiplier'}": {
+    "UniqueStat": {
+      "StatType": "FreebieChance",
+      "StatNature": "Multiplier"
+    },
+    "DefaultValue": 0.0
+  },
+  "{'StatType': 'ReflectChance', 'StatNature': 'Multiplier'}": {
+    "UniqueStat": {
+      "StatType": "ReflectChance",
+      "StatNature": "Multiplier"
+    },
+    "DefaultValue": 0.0
+  },
+  "{'StatType': 'CriticalDamageReduction', 'StatNature': 'Multiplier'}": {
+    "UniqueStat": {
+      "StatType": "CriticalDamageReduction",
+      "StatNature": "Multiplier"
+    },
+    "DefaultValue": 0.0
+  },
+  "{'StatType': 'NthAttackDamage', 'StatNature': 'Multiplier'}": {
+    "UniqueStat": {
+      "StatType": "NthAttackDamage",
+      "StatNature": "Multiplier"
+    },
+    "DefaultValue": 0.0
+  }
+}

@@ -12,7 +12,7 @@
     "columns": 8,
     "rows": 8
   },
-  "total_sprites": 61,
+  "total_sprites": 64,
   "mapping": {
     "WeaponBonus": {
       "name": "WeaponBonus",
@@ -925,6 +925,51 @@
       "sprite_rect": {
         "x": 256,
         "y": 640,
+        "width": 128,
+        "height": 128
+      }
+    },
+    "HeroicEggTimer": {
+      "name": "HeroicEggTimer",
+      "category": "EggTimers",
+      "texture": "TechTreeIcons.png",
+      "texture_size": {
+        "width": 1024,
+        "height": 1024
+      },
+      "sprite_rect": {
+        "x": 384,
+        "y": 768,
+        "width": 128,
+        "height": 128
+      }
+    },
+    "InfiniteEggTimer": {
+      "name": "InfiniteEggTimer",
+      "category": "EggTimers",
+      "texture": "TechTreeIcons.png",
+      "texture_size": {
+        "width": 1024,
+        "height": 1024
+      },
+      "sprite_rect": {
+        "x": 512,
+        "y": 768,
+        "width": 128,
+        "height": 128
+      }
+    },
+    "EternalEggTimer": {
+      "name": "EternalEggTimer",
+      "category": "EggTimers",
+      "texture": "TechTreeIcons.png",
+      "texture_size": {
+        "width": 1024,
+        "height": 1024
+      },
+      "sprite_rect": {
+        "x": 640,
+        "y": 768,
         "width": 128,
         "height": 128
       }

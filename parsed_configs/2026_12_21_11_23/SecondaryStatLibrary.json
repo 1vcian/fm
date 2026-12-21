@@ -1,0 +1,376 @@
+{
+  "CriticalChance": {
+    "Stat": "CriticalChance",
+    "StatContributions": {
+      "Stats": [
+        {
+          "FixedValue": 0.0,
+          "StatNodes": [
+            {
+              "UniqueStat": {
+                "StatType": "CriticalChance",
+                "StatNature": "Multiplier"
+              },
+              "Layer": "None",
+              "Condition": "None",
+              "Target": {
+                "Kind": "Player",
+                "Qualifiers": []
+              }
+            }
+          ],
+          "MinValue": 0.01,
+          "MaxValue": 0.12
+        }
+      ]
+    }
+  },
+  "CriticalMulti": {
+    "Stat": "CriticalMulti",
+    "StatContributions": {
+      "Stats": [
+        {
+          "FixedValue": 0.0,
+          "StatNodes": [
+            {
+              "UniqueStat": {
+                "StatType": "CriticalDamage",
+                "StatNature": "Multiplier"
+              },
+              "Layer": "None",
+              "Condition": "None",
+              "Target": {
+                "Kind": "Player",
+                "Qualifiers": []
+              }
+            }
+          ],
+          "MinValue": 0.01,
+          "MaxValue": 0.8
+        }
+      ]
+    }
+  },
+  "BlockChance": {
+    "Stat": "BlockChance",
+    "StatContributions": {
+      "Stats": [
+        {
+          "FixedValue": 0.0,
+          "StatNodes": [
+            {
+              "UniqueStat": {
+                "StatType": "BlockChance",
+                "StatNature": "Multiplier"
+              },
+              "Layer": "None",
+              "Condition": "None",
+              "Target": {
+                "Kind": "Player",
+                "Qualifiers": []
+              }
+            }
+          ],
+          "MinValue": 0.01,
+          "MaxValue": 0.05
+        }
+      ]
+    }
+  },
+  "HealthRegen": {
+    "Stat": "HealthRegen",
+    "StatContributions": {
+      "Stats": [
+        {
+          "FixedValue": 0.0,
+          "StatNodes": [
+            {
+              "UniqueStat": {
+                "StatType": "HealthRegen",
+                "StatNature": "Multiplier"
+              },
+              "Layer": "None",
+              "Condition": "None",
+              "Target": {
+                "Kind": "Player",
+                "Qualifiers": []
+              }
+            }
+          ],
+          "MinValue": 0.01,
+          "MaxValue": 0.04
+        }
+      ]
+    }
+  },
+  "LifeSteal": {
+    "Stat": "LifeSteal",
+    "StatContributions": {
+      "Stats": [
+        {
+          "FixedValue": 0.0,
+          "StatNodes": [
+            {
+              "UniqueStat": {
+                "StatType": "LifeSteal",
+                "StatNature": "Multiplier"
+              },
+              "Layer": "None",
+              "Condition": "None",
+              "Target": {
+                "Kind": "Player",
+                "Qualifiers": []
+              }
+            }
+          ],
+          "MinValue": 0.01,
+          "MaxValue": 0.2
+        }
+      ]
+    }
+  },
+  "DoubleDamageChance": {
+    "Stat": "DoubleDamageChance",
+    "StatContributions": {
+      "Stats": [
+        {
+          "FixedValue": 0.0,
+          "StatNodes": [
+            {
+              "UniqueStat": {
+                "StatType": "DoubleDamageChance",
+                "StatNature": "Multiplier"
+              },
+              "Layer": "None",
+              "Condition": "None",
+              "Target": {
+                "Kind": "Player",
+                "Qualifiers": []
+              }
+            }
+          ],
+          "MinValue": 0.01,
+          "MaxValue": 0.2
+        }
+      ]
+    }
+  },
+  "DamageMulti": {
+    "Stat": "DamageMulti",
+    "StatContributions": {
+      "Stats": [
+        {
+          "FixedValue": 0.0,
+          "StatNodes": [
+            {
+              "UniqueStat": {
+                "StatType": "Damage",
+                "StatNature": "Multiplier"
+              },
+              "Layer": "None",
+              "Condition": "None",
+              "Target": {
+                "Kind": "Player",
+                "Qualifiers": []
+              }
+            },
+            {
+              "UniqueStat": {
+                "StatType": "Damage",
+                "StatNature": "Multiplier"
+              },
+              "Layer": "None",
+              "Condition": "None",
+              "Target": {
+                "Kind": "ActiveSkill",
+                "Qualifiers": []
+              }
+            }
+          ],
+          "MinValue": 0.01,
+          "MaxValue": 0.15
+        }
+      ]
+    }
+  },
+  "MeleeDamageMulti": {
+    "Stat": "MeleeDamageMulti",
+    "StatContributions": {
+      "Stats": [
+        {
+          "FixedValue": 0.0,
+          "StatNodes": [
+            {
+              "UniqueStat": {
+                "StatType": "Damage",
+                "StatNature": "Multiplier"
+              },
+              "Layer": "GeneralCompounding",
+              "Condition": "Melee",
+              "Target": {
+                "Kind": "Player",
+                "Qualifiers": []
+              }
+            }
+          ],
+          "MinValue": 0.01,
+          "MaxValue": 0.5
+        }
+      ]
+    }
+  },
+  "RangedDamageMulti": {
+    "Stat": "RangedDamageMulti",
+    "StatContributions": {
+      "Stats": [
+        {
+          "FixedValue": 0.0,
+          "StatNodes": [
+            {
+              "UniqueStat": {
+                "StatType": "Damage",
+                "StatNature": "Multiplier"
+              },
+              "Layer": "GeneralCompounding",
+              "Condition": "Ranged",
+              "Target": {
+                "Kind": "Player",
+                "Qualifiers": []
+              }
+            }
+          ],
+          "MinValue": 0.01,
+          "MaxValue": 0.15
+        }
+      ]
+    }
+  },
+  "AttackSpeed": {
+    "Stat": "AttackSpeed",
+    "StatContributions": {
+      "Stats": [
+        {
+          "FixedValue": 0.0,
+          "StatNodes": [
+            {
+              "UniqueStat": {
+                "StatType": "AttackSpeed",
+                "StatNature": "Multiplier"
+              },
+              "Layer": "None",
+              "Condition": "None",
+              "Target": {
+                "Kind": "Player",
+                "Qualifiers": []
+              }
+            }
+          ],
+          "MinValue": 0.01,
+          "MaxValue": 0.4
+        }
+      ]
+    }
+  },
+  "SkillDamageMulti": {
+    "Stat": "SkillDamageMulti",
+    "StatContributions": {
+      "Stats": [
+        {
+          "FixedValue": 0.0,
+          "StatNodes": [
+            {
+              "UniqueStat": {
+                "StatType": "Damage",
+                "StatNature": "Multiplier"
+              },
+              "Layer": "GeneralCompounding",
+              "Condition": "None",
+              "Target": {
+                "Kind": "ActiveSkill",
+                "Qualifiers": []
+              }
+            },
+            {
+              "UniqueStat": {
+                "StatType": "Health",
+                "StatNature": "Multiplier"
+              },
+              "Layer": "GeneralCompounding",
+              "Condition": "None",
+              "Target": {
+                "Kind": "ActiveSkill",
+                "Qualifiers": []
+              }
+            }
+          ],
+          "MinValue": 0.01,
+          "MaxValue": 0.3
+        }
+      ]
+    }
+  },
+  "SkillCooldownMulti": {
+    "Stat": "SkillCooldownMulti",
+    "StatContributions": {
+      "Stats": [
+        {
+          "FixedValue": 0.0,
+          "StatNodes": [
+            {
+              "UniqueStat": {
+                "StatType": "TimerSpeed",
+                "StatNature": "OneMinusMultiplier"
+              },
+              "Layer": "None",
+              "Condition": "None",
+              "Target": {
+                "Kind": "ActiveSkill",
+                "Qualifiers": []
+              }
+            }
+          ],
+          "MinValue": 0.01,
+          "MaxValue": 0.07
+        }
+      ]
+    }
+  },
+  "HealthMulti": {
+    "Stat": "HealthMulti",
+    "StatContributions": {
+      "Stats": [
+        {
+          "FixedValue": 0.0,
+          "StatNodes": [
+            {
+              "UniqueStat": {
+                "StatType": "Health",
+                "StatNature": "Multiplier"
+              },
+              "Layer": "None",
+              "Condition": "None",
+              "Target": {
+                "Kind": "Player",
+                "Qualifiers": []
+              }
+            },
+            {
+              "UniqueStat": {
+                "StatType": "Health",
+                "StatNature": "Multiplier"
+              },
+              "Layer": "None",
+              "Condition": "None",
+              "Target": {
+                "Kind": "ActiveSkill",
+                "Qualifiers": []
+              }
+            }
+          ],
+          "MinValue": 0.01,
+          "MaxValue": 0.15
+        }
+      ]
+    }
+  }
+}
