@@ -76,7 +76,7 @@ export function SkillsCycle({ skills }: SkillsCycleProps) {
         const cfg = { ...pvpConfig, PvpMatchTimerSeconds: T };
         const list = equipped.map(s => ({ id: s.id, level: s.level }));
         return (r: number): PvpSkillRunResult =>
-            pvpSkillRun(loadout, skillSpecs({ ...(globalStats as any), skillCooldownReduction: r }, list, skillLibrary), cfg, 1);
+            pvpSkillRun(loadout, skillSpecs({ ...(globalStats as any), skillCooldownReduction: r }, list, skillLibrary, true, 'league'), cfg, 1);
     }, [globalStats, skillLibrary, pvpConfig, equipped, T]);
 
     // One battle at the current reduction is cheap, so the card on the page always shows it.

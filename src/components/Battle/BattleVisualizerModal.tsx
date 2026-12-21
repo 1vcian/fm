@@ -191,7 +191,7 @@ export const BattleVisualizerModal: React.FC<BattleVisualizerModalProps> = ({
         // mechanics, hit counts and buff behaviour). Not in missions: mission participants carry
         // no active skills (MissionCombatScene.SetupPlayers), same as the batch simulator.
         const specs = battleContext !== 'mission' && profile && libs.skillLibrary
-            ? skillSpecs(playerStats as any, profile.skills.equipped || [], libs.skillLibrary as any)
+            ? skillSpecs(playerStats as any, profile.skills.equipped || [], libs.skillLibrary as any, true, battleContext)
             : [];
         for (const spec of specs) newEngine.addSkillSpec(spec);
 

@@ -35,7 +35,7 @@ async function fetchJsonConfig(url: string, fileName: string): Promise<any> {
     if ((response.headers.get('content-type') || '').includes('html')) {
         throw new Error(`${fileName} is not part of this game version`);
     }
-    return migrateLegacyStatValues(await response.json());
+    return migrateLegacyStatValues(await response.json(), fileName);
 }
 
 async function fetchAndReconstruct(selectedVersion: string, fileName: string): Promise<any> {

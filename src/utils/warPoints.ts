@@ -101,6 +101,7 @@ import { clanNodeValueAtLevel } from './clanTechStacking';
 import { techNodeTierStats } from './gameDataTransforms';
 import { optimizeTechTree, type TechTreeLevels } from './techOptimizer';
 import { simulateSummons, baseSummonCount, summonCost, summonPricing, bestSummonPlan, maxAscensionFrom, summonLevelsByAscension, summonLevelsAt } from './summonEngine';
+import { clanNodes } from './clanNodeIds';
 
 /* ------------------------------------------------------------------------------------------ *
  * Public shape
@@ -348,25 +349,19 @@ function clanNodeValue(def: any, level: number): number {
 /**
  * Every clan node the member owns, keyed by node type.
  *
- * `profile.techTree.Clan` is keyed by GLOBAL ID — the running index over
- * `Object.keys(GuildTechTreePositionLibrary)` × `Nodes[]`, which is how `TechTree.tsx`, `Clan.tsx`
- * and `ClanContext.pullTree` all number it. Flattening here rather than trusting a stored type name
- * keeps the four in step when the game inserts a node.
+ * `profile.techTree.Clan` is keyed by GLOBAL ID, the stable clan node id of utils/clanNodeIds.ts
+ * (append-only, so a node the game inserts mid-category gets a new id instead of moving the others).
  */
 function readClanBonuses(configs: WarPointsConfigs, clanLevels: Record<number, number>): Record<string, number> {
     const out: Record<string, number> = {};
     const { guildPositionLibrary, guildUpgradeLibrary } = configs;
     if (!guildPositionLibrary || !guildUpgradeLibrary) return out;
 
-    let globalId = 0;
-    for (const category of Object.keys(guildPositionLibrary)) {
-        for (const nodeType of guildPositionLibrary[category]?.Nodes || []) {
-            const level = Number(clanLevels?.[globalId]) || 0;
-            globalId += 1;
-            if (level <= 0) continue;
-            const value = clanNodeValue(guildUpgradeLibrary[nodeType], level);
-            if (value !== 0) out[nodeType] = (out[nodeType] || 0) + value;
-        }
+    for (const { type: nodeType, globalId } of clanNodes(guildPositionLibrary)) {
+        const level = Number(clanLevels?.[globalId]) || 0;
+        if (level <= 0) continue;
+        const value = clanNodeValue(guildUpgradeLibrary[nodeType], level);
+        if (value !== 0) out[nodeType] = (out[nodeType] || 0) + value;
     }
     return out;
 }

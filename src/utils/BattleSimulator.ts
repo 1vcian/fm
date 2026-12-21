@@ -123,7 +123,7 @@ function buildScene(
     // Mission participants carry no skills (MissionParticipantModel has none and SetupPlayers
     // adds none): the skills' passive stats are in the profile, their actives never fire.
     if (!isMission && profile?.skills?.equipped?.length && libs.skillLibrary) {
-        for (const sk of skillSpecs(playerStats as never, profile.skills.equipped, libs.skillLibrary as never)) {
+        for (const sk of skillSpecs(playerStats as never, profile.skills.equipped, libs.skillLibrary as never, true, context)) {
             mgr.addSkill(sk);
         }
     }

@@ -11,10 +11,14 @@ import { BUFF_SKILL_TYPES, buffActiveTicks, skillCycleTicks } from '../engine/sk
 import { skillYieldPerCast } from '../engine/skillYield';
 import { getNormalizedTarget } from './ascensionUtils';
 import { activeSetTiers, resolvedSkinStats, SLOT_TO_SKIN_TYPE, withArchivedSkins } from './skinArchive';
+import { clanNodeList } from './clanNodeIds';
 import {
     StatAttribution, StatContribution, SourceRef, canonicalStatKey,
     TOTAL_DAMAGE_KEY, TOTAL_HEALTH_KEY, TOTAL_POWER_KEY
 } from '../types/statAttribution';
+
+/** One battle context's node values; skillDmg / skillHp are the parts that also reach active skills. */
+export interface ContextBonus { dmg: number; hp: number; skillDmg?: number; skillHp?: number }
 
 export type StatNature = 'Multiplier' | 'Additive' | 'OneMinusMultiplier' | 'Divisor';
 
@@ -113,14 +117,14 @@ export interface AggregatedStats {
      * totalDamage/totalHealth and applied by the combat engine per mode.
      */
     contextBonuses: {
-        mission: { dmg: number; hp: number };
-        clanWar: { dmg: number; hp: number };
-        league: { dmg: number; hp: number };
+        mission: ContextBonus;
+        clanWar: ContextBonus;
+        league: ContextBonus;
         dungeon: {
-            hammer: { dmg: number; hp: number };
-            skill: { dmg: number; hp: number };
-            egg: { dmg: number; hp: number };
-            potion: { dmg: number; hp: number };
+            hammer: ContextBonus;
+            skill: ContextBonus;
+            egg: ContextBonus;
+            potion: ContextBonus;
         };
     }; // Multiplier (e.g. 0.1 for +10%)
 
@@ -787,12 +791,8 @@ export class StatEngine {
                 const clanSums: Record<string, number> = {};
 
                 // Flatten all nodes from categories to index -> type mapping
-                const nodesList: string[] = [];
-                for (const cat of Object.keys(guildPos)) {
-                    if (guildPos[cat]?.Nodes) {
-                        nodesList.push(...guildPos[cat].Nodes);
-                    }
-                }
+                // id -> type by the stable clan ids (utils/clanNodeIds.ts)
+                const nodesList: string[] = clanNodeList(guildPos);
 
                 for (const [nodeIdStr, level] of Object.entries(treeLevels)) {
                     if (typeof level !== 'number' || level <= 0) continue;
@@ -1379,12 +1379,8 @@ export class StatEngine {
                 if (!guildPos || !guildUpgrade) continue;
 
                 // Flatten all nodes from categories to index -> type mapping
-                const nodesList: string[] = [];
-                for (const cat of Object.keys(guildPos)) {
-                    if (guildPos[cat]?.Nodes) {
-                        nodesList.push(...guildPos[cat].Nodes);
-                    }
-                }
+                // id -> type by the stable clan ids (utils/clanNodeIds.ts)
+                const nodesList: string[] = clanNodeList(guildPos);
 
                 for (const [nodeIdStr, level] of Object.entries(treeLevels)) {
                     if (typeof level !== 'number' || level <= 0) continue;
@@ -2079,10 +2075,16 @@ export class StatEngine {
         // bucket for the engine's mode adapters. Dungeon type -> condition mapping is the
         // binary's DungeonSource: hammer -> HammerThief, skill -> GhostTown, egg -> Invasion,
         // potion -> ZombieRush.
-        const ctx = (dmgKey: string, hpKey: string) => ({
-            dmg: this.techModifiers[dmgKey] || 0,
-            hp: this.techModifiers[hpKey] || 0,
-        });
+        // From 2026_12_21_11_23 (2.13.0) every one of these nodes carries a second StatNode with Target
+        // ActiveSkill, so the bonus also reaches active skills; earlier builds target the Player only.
+        // skillDmg / skillHp follow the node definition, so each version keeps its own rule.
+        const targetsSkill = (key: string) => (this.libs.techTreeLibrary?.[key]?.Stats || [])
+            .some((s: any) => s?.StatNode?.Target?.Kind === 'ActiveSkill' || s?.StatNode?.Target?.$type === 'ActiveSkillStatTarget');
+        const ctx = (dmgKey: string, hpKey: string) => {
+            const dmg = this.techModifiers[dmgKey] || 0;
+            const hp = this.techModifiers[hpKey] || 0;
+            return { dmg, hp, skillDmg: targetsSkill(dmgKey) ? dmg : 0, skillHp: targetsSkill(hpKey) ? hp : 0 };
+        };
         this.stats.contextBonuses = {
             mission: ctx('MissionDamage', 'MissionHealth'),
             clanWar: ctx('ClanWarDamage', 'ClanWarHealth'),

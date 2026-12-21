@@ -8,6 +8,7 @@ import { useMemo } from 'react';
 import { useProfile } from '../context/ProfileContext';
 import { useTreeMode } from '../context/TreeModeContext';
 import { useGameData } from './useGameData';
+import { clanNodeList } from '../utils/clanNodeIds';
 
 interface TechModifiers {
     [key: string]: number;
@@ -35,12 +36,8 @@ export function useTreeModifiers() {
 
             if (tree === 'Clan') {
                 if (!guildPositionLibrary || !guildUpgradeLibrary) return {};
-                const nodesList: string[] = [];
-                for (const cat of Object.keys(guildPositionLibrary)) {
-                    if (guildPositionLibrary[cat]?.Nodes) {
-                        nodesList.push(...guildPositionLibrary[cat].Nodes);
-                    }
-                }
+                // id -> type by the stable clan ids (utils/clanNodeIds.ts)
+                const nodesList: string[] = clanNodeList(guildPositionLibrary);
                 if (treeMode === 'max') {
                     const maxLevels: Record<string, number> = {};
                     nodesList.forEach((type, idx) => {
@@ -121,12 +118,8 @@ export function useTreeModifiers() {
                 const clanSums: Record<string, number> = {};
 
                 // Flatten all nodes to index -> type mapping
-                const nodesList: string[] = [];
-                for (const cat of Object.keys(guildPositionLibrary)) {
-                    if (guildPositionLibrary[cat]?.Nodes) {
-                        nodesList.push(...guildPositionLibrary[cat].Nodes);
-                    }
-                }
+                // id -> type by the stable clan ids (utils/clanNodeIds.ts)
+                const nodesList: string[] = clanNodeList(guildPositionLibrary);
 
                 for (const [nodeIdStr, level] of Object.entries(treeLevels)) {
                     if (typeof level !== 'number' || level <= 0) continue;
@@ -206,10 +199,8 @@ export function useClanTreeModifiers() {
         const modifiers: TechModifiers = {};
         if (treeMode === 'empty' || !guildPositionLibrary || !guildUpgradeLibrary) return modifiers;
 
-        const nodesList: string[] = [];
-        for (const cat of Object.keys(guildPositionLibrary)) {
-            if (guildPositionLibrary[cat]?.Nodes) nodesList.push(...guildPositionLibrary[cat].Nodes);
-        }
+        // id -> type by the stable clan ids (utils/clanNodeIds.ts)
+        const nodesList: string[] = clanNodeList(guildPositionLibrary);
 
         let levels: Record<string, number>;
         if (treeMode === 'max') {

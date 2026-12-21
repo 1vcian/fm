@@ -1,0 +1,661 @@
+{
+  "Forge": {
+    "Type": "Forge",
+    "AscensionConfigPerLevel": [
+      {
+        "Cost": {
+          "Amount": 3000000,
+          "Currency": "Coins"
+        },
+        "StatContributions": [
+          {
+            "FixedValue": 49.0,
+            "StatNodes": [
+              {
+                "UniqueStat": {
+                  "StatType": "Damage",
+                  "StatNature": "Multiplier"
+                },
+                "Layer": "Ascensions",
+                "Condition": "None",
+                "Target": {
+                  "Kind": "Equipment",
+                  "Qualifiers": []
+                }
+              }
+            ],
+            "MinValue": 0.0,
+            "MaxValue": 0.0
+          },
+          {
+            "FixedValue": 49.0,
+            "StatNodes": [
+              {
+                "UniqueStat": {
+                  "StatType": "Health",
+                  "StatNature": "Multiplier"
+                },
+                "Layer": "Ascensions",
+                "Condition": "None",
+                "Target": {
+                  "Kind": "Equipment",
+                  "Qualifiers": []
+                }
+              }
+            ],
+            "MinValue": 0.0,
+            "MaxValue": 0.0
+          }
+        ]
+      },
+      {
+        "Cost": {
+          "Amount": 3000000,
+          "Currency": "Coins"
+        },
+        "StatContributions": [
+          {
+            "FixedValue": 2499.0,
+            "StatNodes": [
+              {
+                "UniqueStat": {
+                  "StatType": "Damage",
+                  "StatNature": "Multiplier"
+                },
+                "Layer": "Ascensions",
+                "Condition": "None",
+                "Target": {
+                  "Kind": "Equipment",
+                  "Qualifiers": []
+                }
+              }
+            ],
+            "MinValue": 0.0,
+            "MaxValue": 0.0
+          },
+          {
+            "FixedValue": 2499.0,
+            "StatNodes": [
+              {
+                "UniqueStat": {
+                  "StatType": "Health",
+                  "StatNature": "Multiplier"
+                },
+                "Layer": "Ascensions",
+                "Condition": "None",
+                "Target": {
+                  "Kind": "Equipment",
+                  "Qualifiers": []
+                }
+              }
+            ],
+            "MinValue": 0.0,
+            "MaxValue": 0.0
+          }
+        ]
+      },
+      {
+        "Cost": {
+          "Amount": 3000000,
+          "Currency": "Coins"
+        },
+        "StatContributions": [
+          {
+            "FixedValue": 124999.0,
+            "StatNodes": [
+              {
+                "UniqueStat": {
+                  "StatType": "Damage",
+                  "StatNature": "Multiplier"
+                },
+                "Layer": "Ascensions",
+                "Condition": "None",
+                "Target": {
+                  "Kind": "Equipment",
+                  "Qualifiers": []
+                }
+              }
+            ],
+            "MinValue": 0.0,
+            "MaxValue": 0.0
+          },
+          {
+            "FixedValue": 124999.0,
+            "StatNodes": [
+              {
+                "UniqueStat": {
+                  "StatType": "Health",
+                  "StatNature": "Multiplier"
+                },
+                "Layer": "Ascensions",
+                "Condition": "None",
+                "Target": {
+                  "Kind": "Equipment",
+                  "Qualifiers": []
+                }
+              }
+            ],
+            "MinValue": 0.0,
+            "MaxValue": 0.0
+          }
+        ]
+      }
+    ]
+  },
+  "Mounts": {
+    "Type": "Mounts",
+    "AscensionConfigPerLevel": [
+      {
+        "Cost": null,
+        "StatContributions": [
+          {
+            "FixedValue": 49.0,
+            "StatNodes": [
+              {
+                "UniqueStat": {
+                  "StatType": "Damage",
+                  "StatNature": "Multiplier"
+                },
+                "Layer": "Ascensions",
+                "Condition": "None",
+                "Target": {
+                  "Kind": "Mount",
+                  "Qualifiers": []
+                }
+              }
+            ],
+            "MinValue": 0.0,
+            "MaxValue": 0.0
+          },
+          {
+            "FixedValue": 49.0,
+            "StatNodes": [
+              {
+                "UniqueStat": {
+                  "StatType": "Health",
+                  "StatNature": "Multiplier"
+                },
+                "Layer": "Ascensions",
+                "Condition": "None",
+                "Target": {
+                  "Kind": "Mount",
+                  "Qualifiers": []
+                }
+              }
+            ],
+            "MinValue": 0.0,
+            "MaxValue": 0.0
+          }
+        ]
+      },
+      {
+        "Cost": null,
+        "StatContributions": [
+          {
+            "FixedValue": 2499.0,
+            "StatNodes": [
+              {
+                "UniqueStat": {
+                  "StatType": "Damage",
+                  "StatNature": "Multiplier"
+                },
+                "Layer": "Ascensions",
+                "Condition": "None",
+                "Target": {
+                  "Kind": "Mount",
+                  "Qualifiers": []
+                }
+              }
+            ],
+            "MinValue": 0.0,
+            "MaxValue": 0.0
+          },
+          {
+            "FixedValue": 2499.0,
+            "StatNodes": [
+              {
+                "UniqueStat": {
+                  "StatType": "Health",
+                  "StatNature": "Multiplier"
+                },
+                "Layer": "Ascensions",
+                "Condition": "None",
+                "Target": {
+                  "Kind": "Mount",
+                  "Qualifiers": []
+                }
+              }
+            ],
+            "MinValue": 0.0,
+            "MaxValue": 0.0
+          }
+        ]
+      },
+      {
+        "Cost": null,
+        "StatContributions": [
+          {
+            "FixedValue": 124999.0,
+            "StatNodes": [
+              {
+                "UniqueStat": {
+                  "StatType": "Damage",
+                  "StatNature": "Multiplier"
+                },
+                "Layer": "Ascensions",
+                "Condition": "None",
+                "Target": {
+                  "Kind": "Mount",
+                  "Qualifiers": []
+                }
+              }
+            ],
+            "MinValue": 0.0,
+            "MaxValue": 0.0
+          },
+          {
+            "FixedValue": 124999.0,
+            "StatNodes": [
+              {
+                "UniqueStat": {
+                  "StatType": "Health",
+                  "StatNature": "Multiplier"
+                },
+                "Layer": "Ascensions",
+                "Condition": "None",
+                "Target": {
+                  "Kind": "Mount",
+                  "Qualifiers": []
+                }
+              }
+            ],
+            "MinValue": 0.0,
+            "MaxValue": 0.0
+          }
+        ]
+      }
+    ]
+  },
+  "Pets": {
+    "Type": "Pets",
+    "AscensionConfigPerLevel": [
+      {
+        "Cost": null,
+        "StatContributions": [
+          {
+            "FixedValue": 49.0,
+            "StatNodes": [
+              {
+                "UniqueStat": {
+                  "StatType": "Damage",
+                  "StatNature": "Multiplier"
+                },
+                "Layer": "Ascensions",
+                "Condition": "None",
+                "Target": {
+                  "Kind": "Pet",
+                  "Qualifiers": []
+                }
+              }
+            ],
+            "MinValue": 0.0,
+            "MaxValue": 0.0
+          },
+          {
+            "FixedValue": 49.0,
+            "StatNodes": [
+              {
+                "UniqueStat": {
+                  "StatType": "Health",
+                  "StatNature": "Multiplier"
+                },
+                "Layer": "Ascensions",
+                "Condition": "None",
+                "Target": {
+                  "Kind": "Pet",
+                  "Qualifiers": []
+                }
+              }
+            ],
+            "MinValue": 0.0,
+            "MaxValue": 0.0
+          }
+        ]
+      },
+      {
+        "Cost": null,
+        "StatContributions": [
+          {
+            "FixedValue": 2499.0,
+            "StatNodes": [
+              {
+                "UniqueStat": {
+                  "StatType": "Damage",
+                  "StatNature": "Multiplier"
+                },
+                "Layer": "Ascensions",
+                "Condition": "None",
+                "Target": {
+                  "Kind": "Pet",
+                  "Qualifiers": []
+                }
+              }
+            ],
+            "MinValue": 0.0,
+            "MaxValue": 0.0
+          },
+          {
+            "FixedValue": 2499.0,
+            "StatNodes": [
+              {
+                "UniqueStat": {
+                  "StatType": "Health",
+                  "StatNature": "Multiplier"
+                },
+                "Layer": "Ascensions",
+                "Condition": "None",
+                "Target": {
+                  "Kind": "Pet",
+                  "Qualifiers": []
+                }
+              }
+            ],
+            "MinValue": 0.0,
+            "MaxValue": 0.0
+          }
+        ]
+      },
+      {
+        "Cost": null,
+        "StatContributions": [
+          {
+            "FixedValue": 124999.0,
+            "StatNodes": [
+              {
+                "UniqueStat": {
+                  "StatType": "Damage",
+                  "StatNature": "Multiplier"
+                },
+                "Layer": "Ascensions",
+                "Condition": "None",
+                "Target": {
+                  "Kind": "Pet",
+                  "Qualifiers": []
+                }
+              }
+            ],
+            "MinValue": 0.0,
+            "MaxValue": 0.0
+          },
+          {
+            "FixedValue": 124999.0,
+            "StatNodes": [
+              {
+                "UniqueStat": {
+                  "StatType": "Health",
+                  "StatNature": "Multiplier"
+                },
+                "Layer": "Ascensions",
+                "Condition": "None",
+                "Target": {
+                  "Kind": "Pet",
+                  "Qualifiers": []
+                }
+              }
+            ],
+            "MinValue": 0.0,
+            "MaxValue": 0.0
+          }
+        ]
+      }
+    ]
+  },
+  "Skills": {
+    "Type": "Skills",
+    "AscensionConfigPerLevel": [
+      {
+        "Cost": null,
+        "StatContributions": [
+          {
+            "FixedValue": 49.0,
+            "StatNodes": [
+              {
+                "UniqueStat": {
+                  "StatType": "Damage",
+                  "StatNature": "Multiplier"
+                },
+                "Layer": "Ascensions",
+                "Condition": "None",
+                "Target": {
+                  "Kind": "ActiveSkill",
+                  "Qualifiers": []
+                }
+              }
+            ],
+            "MinValue": 0.0,
+            "MaxValue": 0.0
+          },
+          {
+            "FixedValue": 49.0,
+            "StatNodes": [
+              {
+                "UniqueStat": {
+                  "StatType": "Health",
+                  "StatNature": "Multiplier"
+                },
+                "Layer": "Ascensions",
+                "Condition": "None",
+                "Target": {
+                  "Kind": "ActiveSkill",
+                  "Qualifiers": []
+                }
+              }
+            ],
+            "MinValue": 0.0,
+            "MaxValue": 0.0
+          },
+          {
+            "FixedValue": 49.0,
+            "StatNodes": [
+              {
+                "UniqueStat": {
+                  "StatType": "Damage",
+                  "StatNature": "Multiplier"
+                },
+                "Layer": "Ascensions",
+                "Condition": "None",
+                "Target": {
+                  "Kind": "PassiveSkill",
+                  "Qualifiers": []
+                }
+              }
+            ],
+            "MinValue": 0.0,
+            "MaxValue": 0.0
+          },
+          {
+            "FixedValue": 49.0,
+            "StatNodes": [
+              {
+                "UniqueStat": {
+                  "StatType": "Health",
+                  "StatNature": "Multiplier"
+                },
+                "Layer": "Ascensions",
+                "Condition": "None",
+                "Target": {
+                  "Kind": "PassiveSkill",
+                  "Qualifiers": []
+                }
+              }
+            ],
+            "MinValue": 0.0,
+            "MaxValue": 0.0
+          }
+        ]
+      },
+      {
+        "Cost": null,
+        "StatContributions": [
+          {
+            "FixedValue": 2499.0,
+            "StatNodes": [
+              {
+                "UniqueStat": {
+                  "StatType": "Damage",
+                  "StatNature": "Multiplier"
+                },
+                "Layer": "Ascensions",
+                "Condition": "None",
+                "Target": {
+                  "Kind": "ActiveSkill",
+                  "Qualifiers": []
+                }
+              }
+            ],
+            "MinValue": 0.0,
+            "MaxValue": 0.0
+          },
+          {
+            "FixedValue": 2499.0,
+            "StatNodes": [
+              {
+                "UniqueStat": {
+                  "StatType": "Health",
+                  "StatNature": "Multiplier"
+                },
+                "Layer": "Ascensions",
+                "Condition": "None",
+                "Target": {
+                  "Kind": "ActiveSkill",
+                  "Qualifiers": []
+                }
+              }
+            ],
+            "MinValue": 0.0,
+            "MaxValue": 0.0
+          },
+          {
+            "FixedValue": 2499.0,
+            "StatNodes": [
+              {
+                "UniqueStat": {
+                  "StatType": "Damage",
+                  "StatNature": "Multiplier"
+                },
+                "Layer": "Ascensions",
+                "Condition": "None",
+                "Target": {
+                  "Kind": "PassiveSkill",
+                  "Qualifiers": []
+                }
+              }
+            ],
+            "MinValue": 0.0,
+            "MaxValue": 0.0
+          },
+          {
+            "FixedValue": 2499.0,
+            "StatNodes": [
+              {
+                "UniqueStat": {
+                  "StatType": "Health",
+                  "StatNature": "Multiplier"
+                },
+                "Layer": "Ascensions",
+                "Condition": "None",
+                "Target": {
+                  "Kind": "PassiveSkill",
+                  "Qualifiers": []
+                }
+              }
+            ],
+            "MinValue": 0.0,
+            "MaxValue": 0.0
+          }
+        ]
+      },
+      {
+        "Cost": null,
+        "StatContributions": [
+          {
+            "FixedValue": 124999.0,
+            "StatNodes": [
+              {
+                "UniqueStat": {
+                  "StatType": "Damage",
+                  "StatNature": "Multiplier"
+                },
+                "Layer": "Ascensions",
+                "Condition": "None",
+                "Target": {
+                  "Kind": "ActiveSkill",
+                  "Qualifiers": []
+                }
+              }
+            ],
+            "MinValue": 0.0,
+            "MaxValue": 0.0
+          },
+          {
+            "FixedValue": 124999.0,
+            "StatNodes": [
+              {
+                "UniqueStat": {
+                  "StatType": "Health",
+                  "StatNature": "Multiplier"
+                },
+                "Layer": "Ascensions",
+                "Condition": "None",
+                "Target": {
+                  "Kind": "ActiveSkill",
+                  "Qualifiers": []
+                }
+              }
+            ],
+            "MinValue": 0.0,
+            "MaxValue": 0.0
+          },
+          {
+            "FixedValue": 124999.0,
+            "StatNodes": [
+              {
+                "UniqueStat": {
+                  "StatType": "Damage",
+                  "StatNature": "Multiplier"
+                },
+                "Layer": "Ascensions",
+                "Condition": "None",
+                "Target": {
+                  "Kind": "PassiveSkill",
+                  "Qualifiers": []
+                }
+              }
+            ],
+            "MinValue": 0.0,
+            "MaxValue": 0.0
+          },
+          {
+            "FixedValue": 124999.0,
+            "StatNodes": [
+              {
+                "UniqueStat": {
+                  "StatType": "Health",
+                  "StatNature": "Multiplier"
+                },
+                "Layer": "Ascensions",
+                "Condition": "None",
+                "Target": {
+                  "Kind": "PassiveSkill",
+                  "Qualifiers": []
+                }
+              }
+            ],
+            "MinValue": 0.0,
+            "MaxValue": 0.0
+          }
+        ]
+      }
+    ]
+  }
+}

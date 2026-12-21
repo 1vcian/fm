@@ -23,6 +23,7 @@
  */
 import type { UserProfile } from '../types/Profile';
 import { calculateStats, type LibraryData } from '../utils/statEngine';
+import { clanNodes as clanNodeRefs } from '../utils/clanNodeIds';
 
 const DAMAGE_TYPES = ['WeaponBonus', 'GloveBonus', 'NecklaceBonus', 'RingBonus', 'PetBonusDamage', 'MountDamage', 'SkillPassiveDamage', 'SkillDamage'];
 const HEALTH_TYPES = ['HelmetBonus', 'BodyBonus', 'ShoeBonus', 'BeltBonus', 'PetBonusHealth', 'MountHealth', 'SkillPassiveHealth'];
@@ -82,13 +83,9 @@ function buildLadder(types: string[], s: SolverLibs): Step[] {
         }
     }
     // Clan tree last: one level at a time, round-robin across the matching nodes.
-    let globalId = 0;
     const clanNodes: { id: number; max: number }[] = [];
-    for (const cat of Object.keys(s.guildPositionLibrary || {})) {
-        for (const type of s.guildPositionLibrary[cat]?.Nodes || []) {
-            if (order.has(type)) clanNodes.push({ id: globalId, max: Number(s.guildUpgradeLibrary?.[type]?.MaxLevel) || 0 });
-            globalId += 1;
-        }
+    for (const { type, globalId } of clanNodeRefs(s.guildPositionLibrary)) {
+        if (order.has(type)) clanNodes.push({ id: globalId, max: Number(s.guildUpgradeLibrary?.[type]?.MaxLevel) || 0 });
     }
     const clanMax = Math.max(0, ...clanNodes.map(n => n.max));
     for (let lvl = 1; lvl <= clanMax; lvl++) {

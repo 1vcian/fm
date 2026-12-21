@@ -13,6 +13,7 @@ import { SpriteIcon } from '../components/UI/SpriteIcon';
 import { GameAssetIcon, type GameAsset } from '../components/UI/GameAssetIcon';
 import { techLevelCostAndDuration } from '../utils/techOptimizer';
 import { techNodeTierStats } from '../utils/gameDataTransforms';
+import { clanNodeList, clanNodes } from '../utils/clanNodeIds';
 
 const ICON_SIZE = 48;
 const NODE_HEIGHT = 140;
@@ -121,10 +122,12 @@ export default function TechTree() {
             const byId: Record<number, any> = {};
             const layerMap: Record<number, any[]> = {};
             
-            let globalId = 0;
+            const ids = clanNodes(guildPositionLibrary);
             Object.keys(guildPositionLibrary).forEach((category, catIdx) => {
+                const catIds = ids.filter(n => n.category === category);
                 const nodesList = guildPositionLibrary[category].Nodes || [];
-                nodesList.forEach((nodeType: string) => {
+                nodesList.forEach((nodeType: string, localIdx: number) => {
+                    const globalId = catIds[localIdx]?.globalId ?? -1;
                     const upgradeDef = guildUpgradeLibrary[nodeType];
                     const nodeObj = {
                         id: globalId,
@@ -139,8 +142,6 @@ export default function TechTree() {
                     
                     if (!layerMap[catIdx]) layerMap[catIdx] = [];
                     layerMap[catIdx].push(nodeObj);
-                    
-                    globalId++;
                 });
             });
             
@@ -190,21 +191,16 @@ export default function TechTree() {
         if (selectedVersion >= '2026_07_14_16_51' && guildPositionLibrary && guildUpgradeLibrary) {
             const clanRanks: Record<number, number> = {};
             const profileData = profile.techTree?.Clan || {};
-            let globalId = 0;
-            for (const category of Object.keys(guildPositionLibrary)) {
-                const nodesList = guildPositionLibrary[category].Nodes || [];
-                for (const nodeType of nodesList) {
-                    const upgradeDef = guildUpgradeLibrary[nodeType];
-                    const maxLevel = upgradeDef?.MaxLevel ?? 0;
+            for (const { type: nodeType, globalId } of clanNodes(guildPositionLibrary)) {
+                const upgradeDef = guildUpgradeLibrary[nodeType];
+                const maxLevel = upgradeDef?.MaxLevel ?? 0;
 
-                    if (treeMode === 'max') {
-                        clanRanks[globalId] = maxLevel;
-                    } else if (treeMode === 'empty') {
-                        clanRanks[globalId] = 0;
-                    } else {
-                        clanRanks[globalId] = profileData[globalId] || 0;
-                    }
-                    globalId++;
+                if (treeMode === 'max') {
+                    clanRanks[globalId] = maxLevel;
+                } else if (treeMode === 'empty') {
+                    clanRanks[globalId] = 0;
+                } else {
+                    clanRanks[globalId] = profileData[globalId] || 0;
                 }
             }
             allRanks['Clan'] = clanRanks;
@@ -253,12 +249,8 @@ export default function TechTree() {
             if (mapped) return mapped;
 
             if (!guildPositionLibrary) return null;
-            const nodesList: string[] = [];
-            for (const cat of Object.keys(guildPositionLibrary)) {
-                if (guildPositionLibrary[cat]?.Nodes) {
-                    nodesList.push(...guildPositionLibrary[cat].Nodes);
-                }
-            }
+            // id -> type by the stable clan ids (utils/clanNodeIds.ts)
+            const nodesList: string[] = clanNodeList(guildPositionLibrary);
             const idx = nodesList.indexOf(node.type);
             if (idx === -1) return null;
 
@@ -384,14 +376,9 @@ export default function TechTree() {
         // Max Clan tree if available
         if (selectedVersion >= '2026_07_14_16_51' && guildPositionLibrary && guildUpgradeLibrary) {
             const clanRanks: Record<number, number> = {};
-            let globalId = 0;
-            for (const category of Object.keys(guildPositionLibrary)) {
-                const nodesList = guildPositionLibrary[category].Nodes || [];
-                for (const nodeType of nodesList) {
-                    const upgradeDef = guildUpgradeLibrary[nodeType];
-                    clanRanks[globalId] = upgradeDef?.MaxLevel ?? 0;
-                    globalId++;
-                }
+            for (const { type: nodeType, globalId } of clanNodes(guildPositionLibrary)) {
+                const upgradeDef = guildUpgradeLibrary[nodeType];
+                clanRanks[globalId] = upgradeDef?.MaxLevel ?? 0;
             }
             newGlobalState['Clan'] = clanRanks;
         }
@@ -439,13 +426,8 @@ export default function TechTree() {
         if (selectedVersion >= '2026_07_14_16_51' && guildPositionLibrary && guildUpgradeLibrary) {
             const clanRanks: Record<number, number> = {};
             const profileData = profile.techTree?.Clan || {};
-            let globalId = 0;
-            for (const category of Object.keys(guildPositionLibrary)) {
-                const nodesList = guildPositionLibrary[category].Nodes || [];
-                for (const nodeType of nodesList) {
-                    clanRanks[globalId] = profileData[globalId] || 0;
-                    globalId++;
-                }
+            for (const { type: nodeType, globalId } of clanNodes(guildPositionLibrary)) {
+                clanRanks[globalId] = profileData[globalId] || 0;
             }
             newGlobalState['Clan'] = clanRanks;
         }
@@ -468,12 +450,8 @@ export default function TechTree() {
                 if (!guildPositionLibrary || !guildUpgradeLibrary) return;
                 
                 // Flatten categories to get sequential node list mapping index -> type
-                const nodesList: string[] = [];
-                for (const cat of Object.keys(guildPositionLibrary)) {
-                    if (guildPositionLibrary[cat]?.Nodes) {
-                        nodesList.push(...guildPositionLibrary[cat].Nodes);
-                    }
-                }
+                // id -> type by the stable clan ids (utils/clanNodeIds.ts)
+                const nodesList: string[] = clanNodeList(guildPositionLibrary);
                 
                 for (const [nodeIdStr, level] of Object.entries(treeRanks)) {
                     if (typeof level !== 'number' || level <= 0) continue;

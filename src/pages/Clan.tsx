@@ -26,6 +26,7 @@ import { getTechNodeName, getClanIconStyle } from '../utils/techUtils';
 import { formatCompactNumber } from '../utils/statsCalculator';
 import { cn } from '../lib/utils';
 import { GameAssetIcon } from '../components/UI/GameAssetIcon';
+import { clanNodes } from '../utils/clanNodeIds';
 
 type Tab = 'clan' | 'tree' | 'resources';
 
@@ -214,13 +215,13 @@ export default function Clan() {
         });
     };
 
-    // Flatten clan categories -> sequential globalId (must match TechTree.tsx).
+    // Clan categories with each node's stable globalId (utils/clanNodeIds.ts).
     const categories = useMemo(() => {
         if (!guildPositionLibrary) return [] as { name: string; nodes: { globalId: number; type: string }[] }[];
-        let globalId = 0;
+        const ids = clanNodes(guildPositionLibrary);
         return Object.keys(guildPositionLibrary).map(name => ({
             name,
-            nodes: (guildPositionLibrary[name]?.Nodes || []).map((type: string) => ({ globalId: globalId++, type })),
+            nodes: ids.filter(n => n.category === name).map(({ globalId, type }) => ({ globalId, type })),
         }));
     }, [guildPositionLibrary]);
 

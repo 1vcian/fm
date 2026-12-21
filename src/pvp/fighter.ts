@@ -55,7 +55,7 @@ export function fighterFromProfile(
 
     const equipped = (profile.skills?.equipped ?? []).filter(s => s && s.id && (s.level ?? 0) > 0);
     const skills = libs.skillLibrary
-        ? skillSpecs(stats as never, equipped.map(s => ({ id: s.id, level: s.level })), libs.skillLibrary as never)
+        ? skillSpecs(stats as never, equipped.map(s => ({ id: s.id, level: s.level })), libs.skillLibrary as never, true, 'league')
         : [];
 
     const loadout: PvpLoadout = {

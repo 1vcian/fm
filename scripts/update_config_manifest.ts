@@ -119,6 +119,45 @@ function generateDelta(versions: string[]): void {
     console.log(`Version delta generated: ${changes.length} file(s) changed between ${previous ?? 'nothing'} and ${version}`);
 }
 
+/* ------------------------------------------------------------------------------------------ *
+ * Stable clan node ids.
+ *
+ * profile.techTree.Clan, the shared clan_tree rows, share links and the exchange format key a clan
+ * node by a number (its "globalId"). Up to 2026_11_16_09_55 that number was the node's position when
+ * GuildTechTreePositionLibrary's categories are read in order and their Nodes lists joined, and every
+ * build only ever appended (2026_08_21 added the two GuildTechRace nodes at the end). Build
+ * 2026_12_21_11_23 put HeroicEggTimer, InfiniteEggTimer and EternalEggTimer inside EggTimers, the
+ * second category, which would move every node after it by three and make stored levels point at
+ * other nodes. So the ids are an append-only list instead: every node type of every version, oldest
+ * version first, each in its joined position the first time it appears. Ids already given never
+ * change; a new type gets the next free id. Written to src/data/clanNodeOrder.json (read by
+ * utils/clanNodeIds.ts) and public/parsed_configs/ClanNodeOrder.json (for other apps).
+ * ------------------------------------------------------------------------------------------ */
+const CLAN_ORDER_SRC = path.resolve(__dirname, '../src/data/clanNodeOrder.json');
+const CLAN_ORDER_PUBLIC = path.join(PUBLIC_DIR, 'ClanNodeOrder.json');
+
+function generateClanNodeOrder(versions: string[]): void {
+    const prev = fs.existsSync(CLAN_ORDER_SRC) ? (readJson(CLAN_ORDER_SRC) as { order?: string[] }).order ?? [] : [];
+    const order = [...prev];
+    const seen = new Set(order);
+    for (const version of [...versions].sort()) {
+        const file = path.join(PUBLIC_DIR, version, 'GuildTechTreePositionLibrary.json');
+        if (!fs.existsSync(file)) continue;
+        const lib = readJson(file) as Record<string, { Nodes?: string[] }>;
+        for (const category of Object.keys(lib)) {
+            for (const type of lib[category]?.Nodes ?? []) {
+                if (!seen.has(type)) { seen.add(type); order.push(type); }
+            }
+        }
+    }
+    const body = JSON.stringify({ order }, null, 2) + '\n';
+    for (const file of [CLAN_ORDER_SRC, CLAN_ORDER_PUBLIC]) {
+        const before = fs.existsSync(file) ? fs.readFileSync(file, 'utf-8') : '';
+        if (before !== body) fs.writeFileSync(file, body);
+    }
+    console.log(`Clan node ids: ${order.length} (${order.length - prev.length} new)`);
+}
+
 async function main() {
     try {
         // 1. Read versions.json
@@ -250,6 +289,7 @@ async function main() {
             console.log(`Asset versions: ${folders.length} texture, ${assetVersions.emblem.length} emblem, ${assetVersions.battleVisuals.length} battle visuals, ${assetVersions.skinIcons.length} skin icons`);
         }
 
+        generateClanNodeOrder(versions);
         generateDelta(versions);
 
     } catch (error) {

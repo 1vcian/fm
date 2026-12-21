@@ -28,7 +28,7 @@ export function isVarintFixed(version?: string | null): boolean {
  * parsed JSON in place so a config that still carries the old value gets the game's Value.
  * Files without the key (every older version) are untouched.
  */
-export function migrateLegacyStatValues<T>(json: T): T {
+export function migrateLegacyStatValues<T>(json: T, fileName?: string): T {
     const walk = (node: any): void => {
         if (!node || typeof node !== 'object') return;
         if (Array.isArray(node)) {
@@ -38,13 +38,71 @@ export function migrateLegacyStatValues<T>(json: T): T {
         if (typeof node._legacyValue === 'number' && node._legacyValue !== 0) {
             node.Value = Math.floor(node._legacyValue * 1e6) / 1e6;
         }
+        adaptStatContribution(node);
         for (const k in node) {
             const v = node[k];
             if (v && typeof v === 'object') walk(v);
         }
     };
     walk(json);
+    adaptUpgradeLevels(json, fileName);
     return json;
+}
+
+/**
+ * Build 2026_12_21_11_23 (game 2.13.0) reshaped every stat in the configs (dump.cs):
+ *
+ *   StatContribution   FixedValue (member 3), StatNodes: List<StatNode> (4), MinValue (7), MaxValue (8);
+ *                      the single StatNode and Value of the earlier builds are gone (_legacyStatNode and
+ *                      _legacyValue are ServerOnly). HasRange tells a ranged contribution from a fixed one.
+ *   SecondaryStatConfig  LowerRange / UpperRange / StatNodes moved into StatContributions.Stats[]: one
+ *                      contribution with MinValue / MaxValue and the stat's nodes.
+ *   TechTreeNode       TechNodesLibrary[type].Nodes[] = { StatNodes, LayerInPersonalTree, LayerInClanTree }.
+ *                      InPersonalTree (0x7C09CEC) / InClanTree (0x7C09D10) run WithLayer (0x7C09D48),
+ *                      whose lambda (0x7C09E2C) copies every StatNode and overwrites its Layer (+0x20)
+ *                      with that tree's layer. ToClanLayer is gone: the config names the clan layer.
+ *   Pet / mount levels LevelInfo[i] = { Experience, Stats } (no Level, no PetStats / MountStats wrapper).
+ *
+ * The app reads the earlier shape everywhere, so the new fields are mirrored into it here, at load:
+ * StatNode = StatNodes[0] and Value = FixedValue on a contribution (every non-secondary contribution
+ * ships exactly one node), LowerRange / UpperRange / StatNodes on a secondary stat, StatNodes with
+ * the personal layer (plus ClanStatNodes with the clan layer) on a tech node, and Level + the wrapper
+ * on pet and mount levels. Files in the earlier shape are untouched.
+ */
+function adaptStatContribution(node: any): void {
+    if (Array.isArray(node.StatNodes) && 'FixedValue' in node) {
+        if (!('StatNode' in node)) node.StatNode = node.StatNodes[0] ?? null;
+        if (!('Value' in node)) node.Value = node.FixedValue;
+        return;
+    }
+    const contributions = node.StatContributions?.Stats;
+    if (typeof node.Stat === 'string' && Array.isArray(contributions) && !('UpperRange' in node)) {
+        node.LowerRange = contributions[0]?.MinValue ?? 0;
+        node.UpperRange = contributions[0]?.MaxValue ?? 0;
+        node.StatNodes = contributions.flatMap((c: any) => c?.StatNodes || []);
+        return;
+    }
+    if (Array.isArray(node.Nodes) && !('StatNodes' in node) && node.Nodes.some((n: any) => n && typeof n === 'object' && 'LayerInPersonalTree' in n)) {
+        const withLayer = (key: string) => node.Nodes.flatMap((n: any) =>
+            (n?.StatNodes || []).map((s: any) => ({ ...s, Layer: n[key] ?? s.Layer })));
+        node.StatNodes = withLayer('LayerInPersonalTree');
+        node.ClanStatNodes = withLayer('LayerInClanTree');
+    }
+}
+
+function adaptUpgradeLevels(json: any, fileName?: string): void {
+    const wrapper = fileName?.startsWith('PetUpgradeLibrary') ? 'PetStats'
+        : fileName?.startsWith('MountUpgradeLibrary') ? 'MountStats' : null;
+    if (!wrapper || !json || typeof json !== 'object') return;
+    for (const entry of Object.values(json) as any[]) {
+        const levels = entry?.LevelInfo;
+        if (!Array.isArray(levels)) continue;
+        levels.forEach((li: any, i: number) => {
+            if (!li || typeof li !== 'object' || wrapper in li || !Array.isArray(li.Stats)) return;
+            li.Level = i;
+            li[wrapper] = { Stats: li.Stats, SecondaryStats: null };
+        });
+    }
 }
 
 /** Versions from this one on ship the split tech tree files that reconstructTechTreeLibrary joins. */
@@ -209,7 +267,11 @@ export function reconstructTechTreeLibrary(nodesLib: any, valuesLib: any, versio
             TierAddition: nodeType === 'AutoForge' && hasValues ? valuesDef.Tiers.map((_: unknown, t: number) => t) : null,
             // The clan copy of this node compounds with the personal one instead of
             // adding to it (see utils/clanTechStacking.ts).
-            ClanTechTreeLayer: (nodeDef.StatNodes || []).some((n: any) => goesToClanLayer(n))
+            // From 2026_12_21_11_23 the config names the clan layer (TechTreeNode.LayerInClanTree); before,
+            // ToClanLayer moved Damage/Health Multiplier nodes to it.
+            ClanTechTreeLayer: Array.isArray(nodeDef.ClanStatNodes)
+                ? nodeDef.ClanStatNodes.some((n: any) => n?.Layer === 'ClanTechTree')
+                : (nodeDef.StatNodes || []).some((n: any) => goesToClanLayer(n))
         };
     }
     return reconstructed;

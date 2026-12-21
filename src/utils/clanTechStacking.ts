@@ -14,10 +14,16 @@
  *                       (1 + personal) * (1 + clan)
  *                   Every other nature/type (Bonus, TimerSpeed, MaxCount, ...) keeps its config
  *                   layer and still adds.
+ *   from 2026_12    ToClanLayer is gone: TechNodesLibrary names the layer per tree
+ *                   (TechTreeNode.LayerInClanTree, applied by WithLayer 0x7C09D48). Every Damage/Health
+ *                   Multiplier node still gets ClanTechTree; so do a few clan-only Bonus nodes (mission
+ *                   and war rewards, guild potions, tech race). reconstructTechTreeLibrary reads it.
  *
  * The flag is stamped per node type on the reconstructed TechTreeLibrary (see useGameData). Only
  * the current rule is modelled: players always run the latest game build.
  */
+
+import { clanNodes } from './clanNodeIds';
 
 interface StatNodeLike {
     UniqueStat?: { StatType?: string; StatNature?: string };
@@ -123,12 +129,8 @@ export function clanNodeCaps(
     const caps = new Map<number, number>();
     const nodes: { globalId: number; def: ClanUpgradeDef | null | undefined }[] = [];
     if (!positionLibrary) return { caps, treeMaxed: false };
-    let globalId = 0;
-    for (const category of Object.keys(positionLibrary)) {
-        for (const type of positionLibrary[category]?.Nodes || []) {
-            nodes.push({ globalId, def: upgradeLibrary?.[type] });
-            globalId += 1;
-        }
+    for (const { type, globalId } of clanNodes(positionLibrary)) {
+        nodes.push({ globalId, def: upgradeLibrary?.[type] });
     }
     const treeMaxed = nodes.length > 0 && nodes.every(n => levelOf(levels, n.globalId) >= clanNodeMaxLevel(n.def));
     for (const n of nodes) {

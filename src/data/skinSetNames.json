@@ -8,10 +8,12 @@
   "CubeguySet": "Cube Guy Set",
   "DarkPlanetWarriorSet": "Shadow Set",
   "DemonSet": "Demon Set",
+  "DinosaurSet": "Dino Costume",
   "DruidSet": "Druid Set",
   "EagleSet": "Eagle Set",
   "FishbowlSet": "Fishbowl Set",
   "FlowerSet": "Flower Set",
+  "FrogSet": "Pond Frog",
   "GuardianSet": "Granite Warden",
   "KingSet": "King Set",
   "KnightSet": "Knight Set",
@@ -28,5 +30,6 @@
   "SkaterSet": "Skater Set",
   "SkeletonSet": "Skeleton Set",
   "SkiSet": "Snowboard Set",
-  "SnowmanSet": "Snowman Set"
+  "SnowmanSet": "Snowman Set",
+  "ZeusSet": "Thunder God"
 }

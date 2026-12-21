@@ -15,6 +15,7 @@ import { getTechNodeName, getClanIconStyle } from '../../utils/techUtils';
 import { techNodeTierStats } from '../../utils/gameDataTransforms';
 import { SpriteIcon } from '../UI/SpriteIcon';
 import { GameAssetIcon } from '../UI/GameAssetIcon';
+import { clanNodeList, clanNodes } from '../../utils/clanNodeIds';
 
 const ICON_SIZE = 40;
 
@@ -166,13 +167,9 @@ export function TechTreePanel() {
     const applyClanBulk = (mode: 'reset' | 'max') => {
         const levels: Record<number, number> = {};
         if (mode === 'max' && guildPositionLibrary && guildUpgradeLibrary) {
-            let id = 0;
-            for (const cat of Object.keys(guildPositionLibrary)) {
-                for (const type of guildPositionLibrary[cat]?.Nodes || []) {
-                    const max = guildUpgradeLibrary[type]?.MaxLevel ?? 0;
-                    if (max > 0) levels[id] = max;
-                    id += 1;
-                }
+            for (const { type, globalId } of clanNodes(guildPositionLibrary)) {
+                const max = guildUpgradeLibrary[type]?.MaxLevel ?? 0;
+                if (max > 0) levels[globalId] = max;
             }
         }
         updateProfile({ techTree: { ...profile.techTree, Clan: levels } });
@@ -232,12 +229,8 @@ export function TechTreePanel() {
             
             if (treeName === 'Clan') {
                 if (selectedVersion >= '2026_07_14_16_51' && guildPositionLibrary && guildUpgradeLibrary) {
-                    const nodesList: string[] = [];
-                    for (const cat of Object.keys(guildPositionLibrary)) {
-                        if (guildPositionLibrary[cat]?.Nodes) {
-                            nodesList.push(...guildPositionLibrary[cat].Nodes);
-                        }
-                    }
+                    // id -> type by the stable clan ids (utils/clanNodeIds.ts)
+                    const nodesList: string[] = clanNodeList(guildPositionLibrary);
 
                     Object.entries(userLevels).forEach(([nodeIdStr, lvl]) => {
                         const level = Number(lvl);
@@ -564,17 +557,12 @@ export function TechTreePanel() {
                     let currentTotal = 0;
                     let maxTotal = 0;
                     const userTree = profile.techTree?.Clan || {};
-                    let globalId = 0;
-                    for (const category of Object.keys(guildPositionLibrary)) {
-                        const nodesList = guildPositionLibrary[category].Nodes || [];
-                        for (const nodeType of nodesList) {
-                            const upgradeDef = guildUpgradeLibrary[nodeType];
-                            const max = upgradeDef?.MaxLevel ?? 0;
-                            const current = userTree[globalId] || 0;
-                            maxTotal += max;
-                            currentTotal += current;
-                            globalId++;
-                        }
+                    for (const { type: nodeType, globalId } of clanNodes(guildPositionLibrary)) {
+                        const upgradeDef = guildUpgradeLibrary[nodeType];
+                        const max = upgradeDef?.MaxLevel ?? 0;
+                        const current = userTree[globalId] || 0;
+                        maxTotal += max;
+                        currentTotal += current;
                     }
                     data['Clan'] = {
                         current: currentTotal,
@@ -723,20 +711,12 @@ export function TechTreePanel() {
                     Object.keys(guildPositionLibrary || {}).map((category, catIdx) => {
                         const nodesList = guildPositionLibrary[category].Nodes || [];
                         
-                        let filteredNodes = nodesList.map((nodeType: string, localId: number) => {
-                            let globalId = 0;
-                            for (const c of Object.keys(guildPositionLibrary)) {
-                                if (c === category) break;
-                                globalId += guildPositionLibrary[c].Nodes?.length || 0;
-                            }
-                            globalId += localId;
-                            
-                            return {
-                                globalId,
-                                type: nodeType,
-                                category
-                            };
-                        });
+                        const ids = clanNodes(guildPositionLibrary).filter(n => n.category === category);
+                        let filteredNodes = nodesList.map((nodeType: string, localId: number) => ({
+                            globalId: ids[localId]?.globalId ?? -1,
+                            type: nodeType,
+                            category
+                        }));
 
                         if (searchTerm) {
                             filteredNodes = filteredNodes.filter((n: any) =>

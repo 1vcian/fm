@@ -56,10 +56,10 @@ export interface PlayerAggregates {
     skillCooldownReduction?: number;
     attackRangeBonus?: number;
     contextBonuses?: {
-        mission: { dmg: number; hp: number };
-        clanWar: { dmg: number; hp: number };
-        league: { dmg: number; hp: number };
-        dungeon: Record<'hammer' | 'skill' | 'egg' | 'potion', { dmg: number; hp: number }>;
+        mission: ContextValues;
+        clanWar: ContextValues;
+        league: ContextValues;
+        dungeon: Record<'hammer' | 'skill' | 'egg' | 'potion', ContextValues>;
     };
 }
 
@@ -77,7 +77,10 @@ export type BattleContext =
     | 'dungeon:egg'
     | 'dungeon:potion';
 
-export function contextBonus(agg: PlayerAggregates, context?: BattleContext): { dmg: number; hp: number } {
+/** A context node's values; skillDmg / skillHp are set when the node also targets ActiveSkill (2.13.0 on). */
+export interface ContextValues { dmg: number; hp: number; skillDmg?: number; skillHp?: number }
+
+export function contextBonus(agg: PlayerAggregates, context?: BattleContext): ContextValues {
     const cb = agg.contextBonuses;
     if (!cb || !context || context === 'main') return { dmg: 0, hp: 0 };
     if (context === 'mission') return cb.mission;
@@ -90,7 +93,8 @@ export function contextBonus(agg: PlayerAggregates, context?: BattleContext): { 
  * The context node's factor on the final Damage / Health.
  *
  * The mission, clan war and dungeon nodes are CLAN tech nodes (Damage/Health Multiplier), which
- * GuildTechTreeHelpers.ToClanLayer (0x78227C8) moves to StatLayer.ClanTechTree: their own layer,
+ * GuildTechTreeHelpers.ToClanLayer (0x78227C8; from 2026_12_21_11_23 the config's LayerInClanTree)
+ * moves to StatLayer.ClanTechTree: their own layer,
  * so they compound, `x (1 + ctx)`. LeagueBattleDamage/Health only exists as a PERSONAL node
  * definition (TechNodesLibrary: Layer None, Condition InLeagueBattle), and Layer None is where the
  * DamageMulti/HealthMulti substat pool lives, so it adds to that pool:
@@ -172,15 +176,22 @@ interface SkillLibraryEntry {
  * damage = base * (1 + DamageMulti substats) * skillDamageMultiplier
  * health = base * (1 + HealthMulti substats) * skillHealthMultiplier
  * cooldown = Cooldown * (1 - skillCooldownReduction)
+ *
+ * In a battle context, the context node's ActiveSkill part (TechNodesLibrary 2026_12_21_11_23: the
+ * mission, clan war, league and dungeon Damage/Health nodes gained an ActiveSkill StatNode) scales the
+ * skill the same way contextFactor scales the player: its own layer for the clan nodes, the DamageMulti /
+ * HealthMulti pool's layer for the personal league node.
  */
 export function skillSpecs(
     agg: PlayerAggregates,
     equipped: EquippedSkill[],
     skillLibrary: Record<string, SkillLibraryEntry>,
-    isAlly = true
+    isAlly = true,
+    context?: BattleContext
 ): SkillSpec[] {
-    const dmgCommon = 1 + (agg.secondaryDamageMulti ?? 0);
-    const hpCommon = 1 + (agg.secondaryHealthMulti ?? 0);
+    const ctx = contextBonus(agg, context);
+    const dmgCommon = (1 + (agg.secondaryDamageMulti ?? 0)) * contextFactor(agg, context, ctx.skillDmg ?? 0, agg.secondaryDamageMulti ?? 0);
+    const hpCommon = (1 + (agg.secondaryHealthMulti ?? 0)) * contextFactor(agg, context, ctx.skillHp ?? 0, agg.secondaryHealthMulti ?? 0);
     const cdr = 1 - (agg.skillCooldownReduction ?? 0);
     const out: SkillSpec[] = [];
     equipped.forEach((sk, slot) => {

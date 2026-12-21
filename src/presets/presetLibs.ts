@@ -23,7 +23,7 @@ export const PRESET_CONFIG_FILES = [
 
 export function presetLibsFrom(version: string, cfg: ConfigFiles): LibraryData {
     // StatContribution._legacyValue -> Value, as useGameData does on every fetched file.
-    for (const name of Object.keys(cfg)) migrateLegacyStatValues((cfg as Record<string, unknown>)[name]);
+    for (const name of Object.keys(cfg)) migrateLegacyStatValues((cfg as Record<string, unknown>)[name], name);
     return {
         petUpgradeLibrary: cfg.PetUpgradeLibrary,
         petBalancingLibrary: cfg.PetBalancingLibrary,

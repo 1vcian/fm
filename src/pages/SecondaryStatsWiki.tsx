@@ -9,6 +9,7 @@ import { useGameData } from '../hooks/useGameData';
 import { equipmentTypeCount, maxSubstatPieces } from '../utils/substatBodies';
 import { petSlotCount } from '../utils/constants';
 import { GameAssetIcon } from '../components/UI/GameAssetIcon';
+import { migrateLegacyStatValues } from '../utils/gameDataTransforms';
 
 interface SecondaryStat {
     Stat: string;
@@ -69,8 +70,9 @@ export default function SecondaryStatsWiki() {
                 ]);
 
                 if (baseRes.ok && targetRes.ok) {
-                    setBaseData(await baseRes.json());
-                    setTargetData(await targetRes.json());
+                    // Same load step as useGameData (2026_12_21_11_23 moved the ranges into StatContributions).
+                    setBaseData(migrateLegacyStatValues(await baseRes.json(), 'SecondaryStatLibrary.json'));
+                    setTargetData(migrateLegacyStatValues(await targetRes.json(), 'SecondaryStatLibrary.json'));
                     setError(null);
                 } else {
                     setError("Failed to load data for one or more versions.");

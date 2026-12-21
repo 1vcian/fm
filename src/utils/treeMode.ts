@@ -1,6 +1,7 @@
 import type { UserProfile } from '../types/Profile';
 import type { LibraryData } from './statEngine';
 import type { TreeMode } from '../context/TreeModeContext';
+import { clanNodeList } from './clanNodeIds';
 
 /**
  * The profile with its tech tree replaced according to the header's tree mode
@@ -50,12 +51,8 @@ export function applyTreeMode(profile: UserProfile, treeMode: TreeMode, libs: Li
     }
 
     if (guildPositionLibrary && guildUpgradeLibrary) {
-        const nodesList: string[] = [];
-        for (const cat of Object.keys(guildPositionLibrary)) {
-            if (guildPositionLibrary[cat]?.Nodes) {
-                nodesList.push(...guildPositionLibrary[cat].Nodes);
-            }
-        }
+        // id -> type by the stable clan ids (utils/clanNodeIds.ts)
+        const nodesList: string[] = clanNodeList(guildPositionLibrary);
         nodesList.forEach((type, idx) => {
             maxTree.Clan[idx] = guildUpgradeLibrary[type]?.MaxLevel ?? 0;
         });

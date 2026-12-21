@@ -17,6 +17,7 @@
 import { INITIAL_PROFILE, type ItemSlot, type UserProfile } from '../types/Profile';
 import type { CardRead } from '../utils/ocr/cardTypes';
 import { SEASON_STATS, fairyRawBonus, type FairyName } from '../utils/fairies';
+import { clanNodeId } from '../utils/clanNodeIds';
 
 /** statEngine pool name -> SecondaryStatLibrary id, for the fairy target / required stats. */
 const POOL_TO_ID: Record<string, string> = {
@@ -31,16 +32,6 @@ export interface CardProfileLibs {
     guildUpgradeLibrary: any;
 }
 
-function clanNodeId(guildPositionLibrary: any, type: string): number | null {
-    let id = 0;
-    for (const cat of Object.keys(guildPositionLibrary || {})) {
-        for (const t of guildPositionLibrary[cat]?.Nodes || []) {
-            if (t === type) return id;
-            id += 1;
-        }
-    }
-    return null;
-}
 
 export function profileFromCard(card: CardRead, libs: CardProfileLibs): { profile: UserProfile; notes: string[] } {
     const notes: string[] = [];

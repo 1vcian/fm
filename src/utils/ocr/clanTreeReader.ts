@@ -56,6 +56,7 @@ import {
 } from './numberReader';
 import { ocr, PSM } from './ocrEngine';
 import type { DetectedClanTree, DetectedClanNode } from './readerTypes';
+import { clanNodes } from '../clanNodeIds';
 
 // ------------------------------------------------------------------ proto PARAMS (576x1280)
 const CANON_W = 576;
@@ -104,7 +105,8 @@ interface SpriteScale {
 interface ClanLibs {
     cats: string[];
     catNodes: Record<string, string[]>;
-    catStart: Record<string, number>;   // flattened offset per category (global node id base)
+    catStart: Record<string, number>;   // flattened offset per category (layout only)
+    catIds: Record<string, number[]>;   // stable clan node id per category position (utils/clanNodeIds.ts)
     catTitle: Record<string, string>;   // category key -> lowercase display title
     flat: string[];
     maxLvl: Record<string, number>;
@@ -256,7 +258,9 @@ async function loadLibs(): Promise<ClanLibs> {
         }
         pyr[nt] = spriteScales(sp, sw, sh);
     }
-    return { cats, catNodes, catStart, catTitle, flat, maxLvl, pyr };
+    const catIds: Record<string, number[]> = {};
+    for (const n of clanNodes(pos)) (catIds[n.category] ||= []).push(n.globalId);
+    return { cats, catNodes, catStart, catIds, catTitle, flat, maxLvl, pyr };
 }
 
 function getLibs(): Promise<ClanLibs> {
@@ -795,7 +799,7 @@ export async function readClanTree(input: HTMLCanvasElement): Promise<DetectedCl
             const level = nd.kind === 'max' ? max : Math.max(0, Math.min(max || nd.lvl!, nd.lvl!));
             const ncc = nd.icons[nodeType] ?? 0;
             nodes.push({
-                globalId: libs.catStart[cat] + pos[i],
+                globalId: libs.catIds[cat][pos[i]],
                 nodeType, level, max,
                 confidence: Math.max(0, Math.min(1, ncc)),
                 cropUrl: evidenceCropUrl(canvas, {

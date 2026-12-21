@@ -95,9 +95,9 @@ export interface ExchangeV1 {
     };
     /**
      * Node levels by tree. Forge, Power and SkillsPetTech: keyed by the node's `Id` in
-     * PlayerTechTreePositionLibrary[tree].Nodes. Clan: keyed by the node's position when the
-     * categories of GuildTechTreePositionLibrary are read in order and their Nodes lists joined
-     * (0 = the first node of the first category). A node left out keeps its level.
+     * PlayerTechTreePositionLibrary[tree].Nodes. Clan: keyed by the stable clan node id (utils/clanNodeIds.ts, published as
+     * parsed_configs/ClanNodeOrder.json): up to 2026_11_16_09_55 the joined position of the categories'
+     * Nodes lists, new nodes appended after. A node left out keeps its level.
      */
     techTree?: Partial<Record<ExchangeTree, Record<string, number>>>;
     /**

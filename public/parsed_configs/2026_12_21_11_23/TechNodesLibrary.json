@@ -1,0 +1,2718 @@
+{
+  "WeaponBonus": {
+    "Type": "WeaponBonus",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Damage",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Equipment",
+              "Qualifiers": [
+                {
+                  "Type": "ItemType",
+                  "Value": 5
+                }
+              ]
+            }
+          },
+          {
+            "UniqueStat": {
+              "StatType": "Health",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Equipment",
+              "Qualifiers": [
+                {
+                  "Type": "ItemType",
+                  "Value": 5
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "TechTree",
+        "LayerInClanTree": "ClanTechTree"
+      }
+    ]
+  },
+  "HelmetBonus": {
+    "Type": "HelmetBonus",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Health",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Equipment",
+              "Qualifiers": [
+                {
+                  "Type": "ItemType",
+                  "Value": 0
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "TechTree",
+        "LayerInClanTree": "ClanTechTree"
+      }
+    ]
+  },
+  "BodyBonus": {
+    "Type": "BodyBonus",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Health",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Equipment",
+              "Qualifiers": [
+                {
+                  "Type": "ItemType",
+                  "Value": 1
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "TechTree",
+        "LayerInClanTree": "ClanTechTree"
+      }
+    ]
+  },
+  "ShoeBonus": {
+    "Type": "ShoeBonus",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Health",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Equipment",
+              "Qualifiers": [
+                {
+                  "Type": "ItemType",
+                  "Value": 6
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "TechTree",
+        "LayerInClanTree": "ClanTechTree"
+      }
+    ]
+  },
+  "GloveBonus": {
+    "Type": "GloveBonus",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Damage",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Equipment",
+              "Qualifiers": [
+                {
+                  "Type": "ItemType",
+                  "Value": 2
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "TechTree",
+        "LayerInClanTree": "ClanTechTree"
+      }
+    ]
+  },
+  "BeltBonus": {
+    "Type": "BeltBonus",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Health",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Equipment",
+              "Qualifiers": [
+                {
+                  "Type": "ItemType",
+                  "Value": 7
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "TechTree",
+        "LayerInClanTree": "ClanTechTree"
+      }
+    ]
+  },
+  "NecklaceBonus": {
+    "Type": "NecklaceBonus",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Damage",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Equipment",
+              "Qualifiers": [
+                {
+                  "Type": "ItemType",
+                  "Value": 3
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "TechTree",
+        "LayerInClanTree": "ClanTechTree"
+      }
+    ]
+  },
+  "RingBonus": {
+    "Type": "RingBonus",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Damage",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Equipment",
+              "Qualifiers": [
+                {
+                  "Type": "ItemType",
+                  "Value": 4
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "TechTree",
+        "LayerInClanTree": "ClanTechTree"
+      }
+    ]
+  },
+  "WeaponLevelUp": {
+    "Type": "WeaponLevelUp",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "MaxLevel",
+              "StatNature": "Additive"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Equipment",
+              "Qualifiers": [
+                {
+                  "Type": "ItemType",
+                  "Value": 5
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "HelmetLevelUp": {
+    "Type": "HelmetLevelUp",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "MaxLevel",
+              "StatNature": "Additive"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Equipment",
+              "Qualifiers": [
+                {
+                  "Type": "ItemType",
+                  "Value": 0
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "BodyLevelUp": {
+    "Type": "BodyLevelUp",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "MaxLevel",
+              "StatNature": "Additive"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Equipment",
+              "Qualifiers": [
+                {
+                  "Type": "ItemType",
+                  "Value": 1
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "ShoeLevelUp": {
+    "Type": "ShoeLevelUp",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "MaxLevel",
+              "StatNature": "Additive"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Equipment",
+              "Qualifiers": [
+                {
+                  "Type": "ItemType",
+                  "Value": 6
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "GloveLevelUp": {
+    "Type": "GloveLevelUp",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "MaxLevel",
+              "StatNature": "Additive"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Equipment",
+              "Qualifiers": [
+                {
+                  "Type": "ItemType",
+                  "Value": 2
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "BeltLevelUp": {
+    "Type": "BeltLevelUp",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "MaxLevel",
+              "StatNature": "Additive"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Equipment",
+              "Qualifiers": [
+                {
+                  "Type": "ItemType",
+                  "Value": 7
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "NecklaceLevelUp": {
+    "Type": "NecklaceLevelUp",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "MaxLevel",
+              "StatNature": "Additive"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Equipment",
+              "Qualifiers": [
+                {
+                  "Type": "ItemType",
+                  "Value": 3
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "RingLevelUp": {
+    "Type": "RingLevelUp",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "MaxLevel",
+              "StatNature": "Additive"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Equipment",
+              "Qualifiers": [
+                {
+                  "Type": "ItemType",
+                  "Value": 4
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "MountDamage": {
+    "Type": "MountDamage",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Damage",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Mount",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "TechTree",
+        "LayerInClanTree": "ClanTechTree"
+      }
+    ]
+  },
+  "MountHealth": {
+    "Type": "MountHealth",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Health",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Mount",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "TechTree",
+        "LayerInClanTree": "ClanTechTree"
+      }
+    ]
+  },
+  "ExtraMountChance": {
+    "Type": "ExtraMountChance",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "FreebieChance",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Mount",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "MountSummonCost": {
+    "Type": "MountSummonCost",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Cost",
+              "StatNature": "OneMinusMultiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Mount",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "ForgeTimerSpeed": {
+    "Type": "ForgeTimerSpeed",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "TimerSpeed",
+              "StatNature": "Divisor"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Forge",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "ForgeUpgradeCost": {
+    "Type": "ForgeUpgradeCost",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Cost",
+              "StatNature": "OneMinusMultiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Forge",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "EquipmentSellPrice": {
+    "Type": "EquipmentSellPrice",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "SellPrice",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Equipment",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "AutoForge": {
+    "Type": "AutoForge",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "MaxCount",
+              "StatNature": "Additive"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Forge",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "HammerOfflineReward": {
+    "Type": "HammerOfflineReward",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Bonus",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Currency",
+              "Qualifiers": [
+                {
+                  "Type": "CurrencyType",
+                  "Value": 2
+                },
+                {
+                  "Type": "GainedFrom",
+                  "Value": 0
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "CoinOfflineReward": {
+    "Type": "CoinOfflineReward",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Bonus",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Currency",
+              "Qualifiers": [
+                {
+                  "Type": "CurrencyType",
+                  "Value": 0
+                },
+                {
+                  "Type": "GainedFrom",
+                  "Value": 0
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "MaxOfflineReward": {
+    "Type": "MaxOfflineReward",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Bonus",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Duration",
+              "Qualifiers": [
+                {
+                  "Type": "GainedFrom",
+                  "Value": 0
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "FreeForgeChance": {
+    "Type": "FreeForgeChance",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "FreebieChance",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Forge",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "HammerThiefHammerReward": {
+    "Type": "HammerThiefHammerReward",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Bonus",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Currency",
+              "Qualifiers": [
+                {
+                  "Type": "CurrencyType",
+                  "Value": 2
+                },
+                {
+                  "Type": "GainedFrom",
+                  "Value": 40
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "HammerThiefCoinReward": {
+    "Type": "HammerThiefCoinReward",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Bonus",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Currency",
+              "Qualifiers": [
+                {
+                  "Type": "CurrencyType",
+                  "Value": 0
+                },
+                {
+                  "Type": "GainedFrom",
+                  "Value": 40
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "SkillDamage": {
+    "Type": "SkillDamage",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Damage",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "ActiveSkill",
+              "Qualifiers": []
+            }
+          },
+          {
+            "UniqueStat": {
+              "StatType": "Health",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "ActiveSkill",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "TechTree",
+        "LayerInClanTree": "ClanTechTree"
+      }
+    ]
+  },
+  "SkillPassiveDamage": {
+    "Type": "SkillPassiveDamage",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Damage",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "PassiveSkill",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "TechTree",
+        "LayerInClanTree": "ClanTechTree"
+      }
+    ]
+  },
+  "SkillPassiveHealth": {
+    "Type": "SkillPassiveHealth",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Health",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "PassiveSkill",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "TechTree",
+        "LayerInClanTree": "ClanTechTree"
+      }
+    ]
+  },
+  "GhostTownSkillBonus": {
+    "Type": "GhostTownSkillBonus",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Bonus",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Currency",
+              "Qualifiers": [
+                {
+                  "Type": "CurrencyType",
+                  "Value": 3
+                },
+                {
+                  "Type": "GainedFrom",
+                  "Value": 41
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "SkillSummonCost": {
+    "Type": "SkillSummonCost",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Cost",
+              "StatNature": "OneMinusMultiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "ActiveSkill",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "PetBonusDamage": {
+    "Type": "PetBonusDamage",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Damage",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Pet",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "TechTree",
+        "LayerInClanTree": "ClanTechTree"
+      }
+    ]
+  },
+  "PetBonusHealth": {
+    "Type": "PetBonusHealth",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Health",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Pet",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "TechTree",
+        "LayerInClanTree": "ClanTechTree"
+      }
+    ]
+  },
+  "ExtraEggChance": {
+    "Type": "ExtraEggChance",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "FreebieChance",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Egg",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "CommonEggTimer": {
+    "Type": "CommonEggTimer",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "TimerSpeed",
+              "StatNature": "Divisor"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Egg",
+              "Qualifiers": [
+                {
+                  "Type": "Rarity",
+                  "Value": 0
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "RareEggTimer": {
+    "Type": "RareEggTimer",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "TimerSpeed",
+              "StatNature": "Divisor"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Egg",
+              "Qualifiers": [
+                {
+                  "Type": "Rarity",
+                  "Value": 1
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "EpicEggTimer": {
+    "Type": "EpicEggTimer",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "TimerSpeed",
+              "StatNature": "Divisor"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Egg",
+              "Qualifiers": [
+                {
+                  "Type": "Rarity",
+                  "Value": 2
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "LegendaryEggTimer": {
+    "Type": "LegendaryEggTimer",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "TimerSpeed",
+              "StatNature": "Divisor"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Egg",
+              "Qualifiers": [
+                {
+                  "Type": "Rarity",
+                  "Value": 3
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "UltimateEggTimer": {
+    "Type": "UltimateEggTimer",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "TimerSpeed",
+              "StatNature": "Divisor"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Egg",
+              "Qualifiers": [
+                {
+                  "Type": "Rarity",
+                  "Value": 4
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "MythicEggTimer": {
+    "Type": "MythicEggTimer",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "TimerSpeed",
+              "StatNature": "Divisor"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Egg",
+              "Qualifiers": [
+                {
+                  "Type": "Rarity",
+                  "Value": 5
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "HeroicEggTimer": {
+    "Type": "HeroicEggTimer",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "TimerSpeed",
+              "StatNature": "Divisor"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Egg",
+              "Qualifiers": [
+                {
+                  "Type": "Rarity",
+                  "Value": 6
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "InfiniteEggTimer": {
+    "Type": "InfiniteEggTimer",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "TimerSpeed",
+              "StatNature": "Divisor"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Egg",
+              "Qualifiers": [
+                {
+                  "Type": "Rarity",
+                  "Value": 7
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "EternalEggTimer": {
+    "Type": "EternalEggTimer",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "TimerSpeed",
+              "StatNature": "Divisor"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Egg",
+              "Qualifiers": [
+                {
+                  "Type": "Rarity",
+                  "Value": 8
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "ZombieRushTechPotions": {
+    "Type": "ZombieRushTechPotions",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Bonus",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Currency",
+              "Qualifiers": [
+                {
+                  "Type": "CurrencyType",
+                  "Value": 4
+                },
+                {
+                  "Type": "GainedFrom",
+                  "Value": 43
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "TechNodeUpgradeCost": {
+    "Type": "TechNodeUpgradeCost",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Cost",
+              "StatNature": "OneMinusMultiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "TechTree",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "TechResearchTimer": {
+    "Type": "TechResearchTimer",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "TimerSpeed",
+              "StatNature": "Divisor"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "TechTree",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "WarPointsFromForging": {
+    "Type": "WarPointsFromForging",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Bonus",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "WarPoints",
+              "Qualifiers": [
+                {
+                  "Type": "GainedFrom",
+                  "Value": 10
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "WarPointsFromSkillSummon": {
+    "Type": "WarPointsFromSkillSummon",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Bonus",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "WarPoints",
+              "Qualifiers": [
+                {
+                  "Type": "GainedFrom",
+                  "Value": 11
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "WarPointsFromSkillUpgrade": {
+    "Type": "WarPointsFromSkillUpgrade",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Bonus",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "WarPoints",
+              "Qualifiers": [
+                {
+                  "Type": "GainedFrom",
+                  "Value": 12
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "WarPointsFromTechUpgrade": {
+    "Type": "WarPointsFromTechUpgrade",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Bonus",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "WarPoints",
+              "Qualifiers": [
+                {
+                  "Type": "GainedFrom",
+                  "Value": 13
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "WarPointsFromForgeSpend": {
+    "Type": "WarPointsFromForgeSpend",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Bonus",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "WarPoints",
+              "Qualifiers": [
+                {
+                  "Type": "GainedFrom",
+                  "Value": 14
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "WarPointsFromDungeonKey": {
+    "Type": "WarPointsFromDungeonKey",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Bonus",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "WarPoints",
+              "Qualifiers": [
+                {
+                  "Type": "GainedFrom",
+                  "Value": 15
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "WarPointsFromEggHatch": {
+    "Type": "WarPointsFromEggHatch",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Bonus",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "WarPoints",
+              "Qualifiers": [
+                {
+                  "Type": "GainedFrom",
+                  "Value": 16
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "WarPointsFromPetMerge": {
+    "Type": "WarPointsFromPetMerge",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Bonus",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "WarPoints",
+              "Qualifiers": [
+                {
+                  "Type": "GainedFrom",
+                  "Value": 17
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "WarPointsFromMountSummon": {
+    "Type": "WarPointsFromMountSummon",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Bonus",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "WarPoints",
+              "Qualifiers": [
+                {
+                  "Type": "GainedFrom",
+                  "Value": 18
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "WarPointsFromMountMerge": {
+    "Type": "WarPointsFromMountMerge",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Bonus",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "WarPoints",
+              "Qualifiers": [
+                {
+                  "Type": "GainedFrom",
+                  "Value": 19
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "WarPointsOnDay1": {
+    "Type": "WarPointsOnDay1",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Bonus",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "OnGuildWarDay1",
+            "Target": {
+              "Kind": "WarPoints",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "WarPointsOnDay2": {
+    "Type": "WarPointsOnDay2",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Bonus",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "OnGuildWarDay2",
+            "Target": {
+              "Kind": "WarPoints",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "WarPointsOnDay3": {
+    "Type": "WarPointsOnDay3",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Bonus",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "OnGuildWarDay3",
+            "Target": {
+              "Kind": "WarPoints",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "WarPointsOnDay4": {
+    "Type": "WarPointsOnDay4",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Bonus",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "OnGuildWarDay4",
+            "Target": {
+              "Kind": "WarPoints",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "WarPointsOnDay5": {
+    "Type": "WarPointsOnDay5",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Bonus",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "OnGuildWarDay5",
+            "Target": {
+              "Kind": "WarPoints",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "WarPointsOnDay6": {
+    "Type": "WarPointsOnDay6",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Bonus",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "OnGuildWarDay6",
+            "Target": {
+              "Kind": "WarPoints",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "ClanWarDamage": {
+    "Type": "ClanWarDamage",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Damage",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "InClanWarOrBrawl",
+            "Target": {
+              "Kind": "Player",
+              "Qualifiers": []
+            }
+          },
+          {
+            "UniqueStat": {
+              "StatType": "Damage",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "InClanWarOrBrawl",
+            "Target": {
+              "Kind": "ActiveSkill",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "ClanTechTree"
+      }
+    ]
+  },
+  "ClanWarHealth": {
+    "Type": "ClanWarHealth",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Health",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "InClanWarOrBrawl",
+            "Target": {
+              "Kind": "Player",
+              "Qualifiers": []
+            }
+          },
+          {
+            "UniqueStat": {
+              "StatType": "Health",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "InClanWarOrBrawl",
+            "Target": {
+              "Kind": "ActiveSkill",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "ClanTechTree"
+      }
+    ]
+  },
+  "PersonalWarRewards": {
+    "Type": "PersonalWarRewards",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Bonus",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Currency",
+              "Qualifiers": [
+                {
+                  "Type": "GainedFrom",
+                  "Value": 30
+                }
+              ]
+            }
+          },
+          {
+            "UniqueStat": {
+              "StatType": "Bonus",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Keys",
+              "Qualifiers": [
+                {
+                  "Type": "GainedFrom",
+                  "Value": 30
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "ClanWarWinRewards": {
+    "Type": "ClanWarWinRewards",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Bonus",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Currency",
+              "Qualifiers": [
+                {
+                  "Type": "GainedFrom",
+                  "Value": 31
+                }
+              ]
+            }
+          },
+          {
+            "UniqueStat": {
+              "StatType": "Bonus",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Keys",
+              "Qualifiers": [
+                {
+                  "Type": "GainedFrom",
+                  "Value": 31
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "ClanWarLoseRewards": {
+    "Type": "ClanWarLoseRewards",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Bonus",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Currency",
+              "Qualifiers": [
+                {
+                  "Type": "GainedFrom",
+                  "Value": 32
+                }
+              ]
+            }
+          },
+          {
+            "UniqueStat": {
+              "StatType": "Bonus",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Keys",
+              "Qualifiers": [
+                {
+                  "Type": "GainedFrom",
+                  "Value": 32
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "MissionDamage": {
+    "Type": "MissionDamage",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Damage",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "InMission",
+            "Target": {
+              "Kind": "Player",
+              "Qualifiers": []
+            }
+          },
+          {
+            "UniqueStat": {
+              "StatType": "Damage",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "InMission",
+            "Target": {
+              "Kind": "ActiveSkill",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "ClanTechTree"
+      }
+    ]
+  },
+  "MissionHealth": {
+    "Type": "MissionHealth",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Health",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "InMission",
+            "Target": {
+              "Kind": "Player",
+              "Qualifiers": []
+            }
+          },
+          {
+            "UniqueStat": {
+              "StatType": "Health",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "InMission",
+            "Target": {
+              "Kind": "ActiveSkill",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "ClanTechTree"
+      }
+    ]
+  },
+  "MissionRewards": {
+    "Type": "MissionRewards",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Bonus",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Currency",
+              "Qualifiers": [
+                {
+                  "Type": "GainedFrom",
+                  "Value": 33
+                }
+              ]
+            }
+          },
+          {
+            "UniqueStat": {
+              "StatType": "Bonus",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Keys",
+              "Qualifiers": [
+                {
+                  "Type": "GainedFrom",
+                  "Value": 33
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "TechTree",
+        "LayerInClanTree": "ClanTechTree"
+      }
+    ]
+  },
+  "GuildPotionsFromMissions": {
+    "Type": "GuildPotionsFromMissions",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Bonus",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Currency",
+              "Qualifiers": [
+                {
+                  "Type": "CurrencyType",
+                  "Value": 11
+                },
+                {
+                  "Type": "GainedFrom",
+                  "Value": 33
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "TechTree",
+        "LayerInClanTree": "ClanTechTree"
+      }
+    ]
+  },
+  "GuildPotionsFromPersonalWar": {
+    "Type": "GuildPotionsFromPersonalWar",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Bonus",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Currency",
+              "Qualifiers": [
+                {
+                  "Type": "CurrencyType",
+                  "Value": 11
+                },
+                {
+                  "Type": "GainedFrom",
+                  "Value": 30
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "TechTree",
+        "LayerInClanTree": "ClanTechTree"
+      }
+    ]
+  },
+  "GuildPotionsFromClanWarWin": {
+    "Type": "GuildPotionsFromClanWarWin",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Bonus",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Currency",
+              "Qualifiers": [
+                {
+                  "Type": "CurrencyType",
+                  "Value": 11
+                },
+                {
+                  "Type": "GainedFrom",
+                  "Value": 31
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "TechTree",
+        "LayerInClanTree": "ClanTechTree"
+      }
+    ]
+  },
+  "GuildPotionsFromClanWarLose": {
+    "Type": "GuildPotionsFromClanWarLose",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Bonus",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Currency",
+              "Qualifiers": [
+                {
+                  "Type": "CurrencyType",
+                  "Value": 11
+                },
+                {
+                  "Type": "GainedFrom",
+                  "Value": 32
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "TechTree",
+        "LayerInClanTree": "ClanTechTree"
+      }
+    ]
+  },
+  "GuildTechRaceRewardMultiplier": {
+    "Type": "GuildTechRaceRewardMultiplier",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Bonus",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Currency",
+              "Qualifiers": [
+                {
+                  "Type": "GainedFrom",
+                  "Value": 34
+                }
+              ]
+            }
+          },
+          {
+            "UniqueStat": {
+              "StatType": "Bonus",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Keys",
+              "Qualifiers": [
+                {
+                  "Type": "GainedFrom",
+                  "Value": 34
+                }
+              ]
+            }
+          }
+        ],
+        "LayerInPersonalTree": "TechTree",
+        "LayerInClanTree": "ClanTechTree"
+      }
+    ]
+  },
+  "GuildTechRaceScoreMultiplier": {
+    "Type": "GuildTechRaceScoreMultiplier",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Bonus",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "TechRaceScore",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "ForgeAnimationSpeed": {
+    "Type": "ForgeAnimationSpeed",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Duration",
+              "StatNature": "Divisor"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Forge",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "HammerThiefDungeonDamage": {
+    "Type": "HammerThiefDungeonDamage",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Damage",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "InHammerThiefDungeon",
+            "Target": {
+              "Kind": "Player",
+              "Qualifiers": []
+            }
+          },
+          {
+            "UniqueStat": {
+              "StatType": "Damage",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "InHammerThiefDungeon",
+            "Target": {
+              "Kind": "ActiveSkill",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "ClanTechTree"
+      }
+    ]
+  },
+  "HammerThiefDungeonHealth": {
+    "Type": "HammerThiefDungeonHealth",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Health",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "InHammerThiefDungeon",
+            "Target": {
+              "Kind": "Player",
+              "Qualifiers": []
+            }
+          },
+          {
+            "UniqueStat": {
+              "StatType": "Health",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "InHammerThiefDungeon",
+            "Target": {
+              "Kind": "ActiveSkill",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "ClanTechTree"
+      }
+    ]
+  },
+  "GhostTownDungeonDamage": {
+    "Type": "GhostTownDungeonDamage",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Damage",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "InGhostTownDungeon",
+            "Target": {
+              "Kind": "Player",
+              "Qualifiers": []
+            }
+          },
+          {
+            "UniqueStat": {
+              "StatType": "Damage",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "InGhostTownDungeon",
+            "Target": {
+              "Kind": "ActiveSkill",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "ClanTechTree"
+      }
+    ]
+  },
+  "GhostTownDungeonHealth": {
+    "Type": "GhostTownDungeonHealth",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Health",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "InGhostTownDungeon",
+            "Target": {
+              "Kind": "Player",
+              "Qualifiers": []
+            }
+          },
+          {
+            "UniqueStat": {
+              "StatType": "Health",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "InGhostTownDungeon",
+            "Target": {
+              "Kind": "ActiveSkill",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "ClanTechTree"
+      }
+    ]
+  },
+  "InvasionDungeonDamage": {
+    "Type": "InvasionDungeonDamage",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Damage",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "InInvasionDungeon",
+            "Target": {
+              "Kind": "Player",
+              "Qualifiers": []
+            }
+          },
+          {
+            "UniqueStat": {
+              "StatType": "Damage",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "InInvasionDungeon",
+            "Target": {
+              "Kind": "ActiveSkill",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "ClanTechTree"
+      }
+    ]
+  },
+  "InvasionDungeonHealth": {
+    "Type": "InvasionDungeonHealth",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Health",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "InInvasionDungeon",
+            "Target": {
+              "Kind": "Player",
+              "Qualifiers": []
+            }
+          },
+          {
+            "UniqueStat": {
+              "StatType": "Health",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "InInvasionDungeon",
+            "Target": {
+              "Kind": "ActiveSkill",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "ClanTechTree"
+      }
+    ]
+  },
+  "ZombieRushDungeonDamage": {
+    "Type": "ZombieRushDungeonDamage",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Damage",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "InZombieRushDungeon",
+            "Target": {
+              "Kind": "Player",
+              "Qualifiers": []
+            }
+          },
+          {
+            "UniqueStat": {
+              "StatType": "Damage",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "InZombieRushDungeon",
+            "Target": {
+              "Kind": "ActiveSkill",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "ClanTechTree"
+      }
+    ]
+  },
+  "ZombieRushDungeonHealth": {
+    "Type": "ZombieRushDungeonHealth",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Health",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "InZombieRushDungeon",
+            "Target": {
+              "Kind": "Player",
+              "Qualifiers": []
+            }
+          },
+          {
+            "UniqueStat": {
+              "StatType": "Health",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "InZombieRushDungeon",
+            "Target": {
+              "Kind": "ActiveSkill",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "ClanTechTree"
+      }
+    ]
+  },
+  "LeagueBattleDamage": {
+    "Type": "LeagueBattleDamage",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Damage",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "InLeagueBattle",
+            "Target": {
+              "Kind": "Player",
+              "Qualifiers": []
+            }
+          },
+          {
+            "UniqueStat": {
+              "StatType": "Damage",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "InLeagueBattle",
+            "Target": {
+              "Kind": "ActiveSkill",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "ClanTechTree"
+      }
+    ]
+  },
+  "LeagueBattleHealth": {
+    "Type": "LeagueBattleHealth",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "Health",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "InLeagueBattle",
+            "Target": {
+              "Kind": "Player",
+              "Qualifiers": []
+            }
+          },
+          {
+            "UniqueStat": {
+              "StatType": "Health",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "InLeagueBattle",
+            "Target": {
+              "Kind": "ActiveSkill",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "ClanTechTree"
+      }
+    ]
+  },
+  "PlayerMoveSpeed": {
+    "Type": "PlayerMoveSpeed",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "MoveSpeed",
+              "StatNature": "Multiplier"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Player",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  },
+  "PlayerAttackRange": {
+    "Type": "PlayerAttackRange",
+    "Nodes": [
+      {
+        "StatNodes": [
+          {
+            "UniqueStat": {
+              "StatType": "AttackRange",
+              "StatNature": "Additive"
+            },
+            "Layer": "None",
+            "Condition": "None",
+            "Target": {
+              "Kind": "Player",
+              "Qualifiers": []
+            }
+          }
+        ],
+        "LayerInPersonalTree": "None",
+        "LayerInClanTree": "None"
+      }
+    ]
+  }
+}

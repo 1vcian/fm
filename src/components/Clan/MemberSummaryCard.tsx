@@ -110,6 +110,7 @@ import { cn } from '../../lib/utils';
 // The footer already renders a config version as "20 Aug 2026 at 22:29 UTC". Showing the raw
 // `2026_08_21_00_29` here would be the only place in the app that leaks the folder name.
 import { formatVersion } from '../../lib/formatVersion';
+import { clanNodes as clanNodeRefs } from '../../utils/clanNodeIds';
 
 /* ------------------------------------------------------------------------------------------ *
  * The four trees
@@ -252,15 +253,12 @@ export function useTreeIndex(enabled = true): TreeIndex | null {
 
         const clanNodes: (Omit<TreeNodeDef, 'label'> & { tier?: number })[] = [];
         if (guildPositionLibrary) {
-            let globalId = 0;
-            for (const category of Object.keys(guildPositionLibrary)) {
-                for (const type of guildPositionLibrary[category]?.Nodes || []) {
-                    clanNodes.push({
-                        id: globalId++,
-                        type: String(type),
-                        max: guildUpgradeLibrary?.[type]?.MaxLevel ?? 0,
-                    });
-                }
+            for (const { type, globalId } of clanNodeRefs(guildPositionLibrary)) {
+                clanNodes.push({
+                    id: globalId,
+                    type,
+                    max: guildUpgradeLibrary?.[type]?.MaxLevel ?? 0,
+                });
             }
         }
         index.Clan = build(withLabels(clanNodes));
