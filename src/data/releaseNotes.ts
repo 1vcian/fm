@@ -2,13 +2,23 @@
  * Raise it to show the update popup once more to everyone, even to those who already saw the
  * current game data's popup (the app changed, not the data).
  */
-export const RELEASE_NOTES_REVISION = '2026_11_03_fairies_attack';
+export const RELEASE_NOTES_REVISION = '2026_12_30_fairies';
+
+/** The season's greetings on top of the update popup, with falling snow, until the Epiphany is over. */
+export const HOLIDAY_GREETING = {
+    until: '2027-01-07T00:00:00Z',
+    title: 'Happy Holidays, Forge Masters!',
+    text: 'Thank you for forging with us this year. May 2027 bring you peace, good company and plenty of lucky drops.',
+};
 
 /**
  * What changed in the app itself (not the game data) alongside a game data version. The update
  * popup shows these above the config changes for the same version.
  */
 export const RELEASE_NOTES: Record<string, string[]> = {
+    '2026_12_21_11_23': [
+        'The new fairies are here: Mira (Life Steal for your Health), Tira (Ranged Damage for your Attack Speed) and Lora (Double Chance for your Life Steal), with their in-game values in the profile, the calculators, PvP and the Fairies wiki.',
+    ],
     '2026_10_27_09_45': [
         'The new fairies are here: Mira (less damage taken from Critical Hits for your Skill Cooldown), Tira (Damage for your Health) and Lora (more Damage on every 5th attack), with their in-game values in the profile, the calculators, PvP and the Fairies wiki.',
         'Preset Builds now come with the new fairies, at 80, 85, 90, 95 and 100% substat rolls. Not every build can be calculated, there are far too many: these are the best found so far.',

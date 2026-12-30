@@ -18,7 +18,8 @@ import { useMaxForgeAge } from '../../hooks/useMaxForgeAge';
 import { cn } from '../../lib/utils';
 import { formatVersion } from '../../lib/formatVersion';
 import { getAnvilTexturePath } from '../../utils/ascensionUtils';
-import { RELEASE_NOTES, RELEASE_NOTES_REVISION } from '../../data/releaseNotes';
+import { Snowfall } from './Snowfall';
+import { HOLIDAY_GREETING, RELEASE_NOTES, RELEASE_NOTES_REVISION } from '../../data/releaseNotes';
 
 
 const FRIENDLY_MESSAGES = (userName: string, hasRealName: boolean) => {
@@ -133,6 +134,7 @@ export default function AppShell() {
     const [showVersionPopup, setShowVersionPopup] = useState(false);
     useEffect(() => (showVersionPopup ? holdFullscreenModal() : undefined), [showVersionPopup]);
     const [popupVersion, setPopupVersion] = useState('');
+    const holidays = Date.now() < Date.parse(HOLIDAY_GREETING.until);
     /**
      * What actually changed in the newest game data. Written at build time by
      * scripts/update_config_manifest.ts, because diffing 73 config files is cheap there and
@@ -484,6 +486,13 @@ export default function AppShell() {
                                     <Sparkles className="w-5 h-5 text-yellow-400 animate-pulse" />
                                 </h2>
 
+                                {holidays && (
+                                    <p className="w-full rounded-xl border border-sky-200/20 bg-sky-200/10 p-3 text-sm text-white">
+                                        <span className="block font-black">{HOLIDAY_GREETING.title}</span>
+                                        <span className="block mt-0.5 text-xs text-text-secondary">{HOLIDAY_GREETING.text}</span>
+                                    </p>
+                                )}
+
                                 <div className="w-full h-px bg-white/10 my-1" />
 
                                 {/* The version and the moment it was built, from the folder name,
@@ -580,6 +589,8 @@ export default function AppShell() {
                                 </button>
                             </div>
                         </motion.div>
+                        {/* In front of the card, which fills a phone screen; clicks pass through. */}
+                        {holidays && <Snowfall />}
                     </div>
                 )}
             </AnimatePresence>

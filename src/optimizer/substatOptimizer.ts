@@ -147,6 +147,8 @@ const REQUIRED_SUBSTAT: Record<string, string> = {
     skillDamageMulti: 'SkillDamageMulti',
     skillCooldownMulti: 'SkillCooldownMulti',
     healthMulti: 'HealthMulti',
+    attackSpeed: 'AttackSpeed',
+    lifeSteal: 'LifeSteal',
 };
 
 const ITEM_SLOTS: (keyof UserProfile['items'])[] = ['Weapon', 'Helmet', 'Body', 'Gloves', 'Belt', 'Necklace', 'Ring', 'Shoe'];
@@ -433,20 +435,20 @@ export function runSubstatOptimizer(input: SubstatOptimizerInput, libs: LibraryD
 
     // The fairy conversion is a known breakpoint that greedy steps can walk past (a roll of the
     // required stat pays off only once the target is worth it), so each fairy also starts from
-    // its required stat at 1 .. the rolls that fill the target pool to its cap with no other
-    // roll: steps = ceil(cap / perStep), rolls = ceil(steps x divider / roll value).
+    // its required stat at 1 .. the rolls that reach the most the fairy can give: steps =
+    // ceil(max / perStep), rolls = ceil(steps x divider / roll value).
     const fairySeeds = (fairy: FairyName | null): Alloc[] => {
         if (!fairy) return [];
         const cfg = SEASON_STATS[fairy];
-        // A flat fairy reads nothing: no breakpoint to seed. An uncapped one has no fill point, so
+        // A flat fairy reads nothing: no breakpoint to seed. One without a limit has no fill point, so
         // its required stat is seeded at every count a stat can take.
         if (!cfg.requiredStat) return [];
         const id = REQUIRED_SUBSTAT[cfg.requiredStat];
         const roll = (upper.get(id) || 0) * perfection / 100;
         if (!id || roll <= 0 || !statIds.includes(id)) return [];
-        const full = cfg.targetStatTotalCap === null
+        const full = cfg.maxBonus === null
             ? Math.min(perStatCap, pool)
-            : Math.min(perStatCap, pool, Math.ceil((Math.ceil(cfg.targetStatTotalCap / fairyPerStep(cfg, fairyLevel) - 1e-9) * Math.abs(cfg.requiredStatValueDivider)) / roll - 1e-9));
+            : Math.min(perStatCap, pool, Math.ceil((Math.ceil(cfg.maxBonus / fairyPerStep(cfg, fairyLevel) - 1e-9) * Math.abs(cfg.requiredStatValueDivider)) / roll - 1e-9));
         const out: Alloc[] = [];
         for (let n = 1; n <= full; n++) out.push({ [id]: n });
         return out;

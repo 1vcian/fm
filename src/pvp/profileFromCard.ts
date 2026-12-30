@@ -24,6 +24,7 @@ const POOL_TO_ID: Record<string, string> = {
     criticalChance: 'CriticalChance', blockChance: 'BlockChance', reflectChance: 'ReflectChance',
     skillDamageMulti: 'SkillDamageMulti', skillCooldownMulti: 'SkillCooldownMulti', healthMulti: 'HealthMulti',
     damageMulti: 'DamageMulti', criticalDamageReduction: 'CriticalDamageReduction', nthAttackDamageMulti: 'NthAttackDamageMulti',
+    lifeSteal: 'LifeSteal', attackSpeed: 'AttackSpeed', rangedDamageMulti: 'RangedDamageMulti', doubleDamageChance: 'DoubleDamageChance',
 };
 
 export interface CardProfileLibs {

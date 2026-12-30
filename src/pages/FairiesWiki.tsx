@@ -4,7 +4,7 @@ import { GameIcon } from '../components/UI/GameIcon';
 import { useGameData } from '../hooks/useGameData';
 import { useGameDataContext } from '../context/GameDataContext';
 import { usePersistentState } from '../hooks/usePersistentState';
-import { FAIRIES, SEASON_STATS, fairyPerStep } from '../utils/fairies';
+import { FAIRIES, SEASON_STATS, fairyPct as pct, fairyPerStep } from '../utils/fairies';
 import { resolveTextureVersion } from '../utils/ascensionUtils';
 import { GameAssetIcon } from '../components/UI/GameAssetIcon';
 
@@ -46,32 +46,16 @@ const CURRENCY: Record<string, { label: string; icon: string }> = {
 
 const nf = new Intl.NumberFormat('en-US');
 
-/* ---------------------------------------------------------------------------------------------
- * A fairy's actual conversion lives in FairyStatLibrary, which is MetaMember-serialized but is
- * NOT a config entry: it reaches the client with the seasonal event
- * (FairiesEventConfig.Stats), so the values are absent from the archive we parse and can
- * change between seasons. The class shape, for reading the season table below:
- *
- *   granted = (RequiredStatType / RequiredStatValueDivider)
- *             x (TargetStatBonus + TargetStatBonusPerLevel x (level - 1))
- *   clamped to TargetStatTotalCap when HasCap is set
- *
- *   RequiredStatType          the substat you already have that feeds the conversion
- *   RequiredStatValueDivider  how much of it one unit of bonus costs
- *   TargetStatType            the substat the fairy grants
- *   TargetStatBonus           the bonus granted per unit at level 1
- *   TargetStatBonusPerLevel   how much that bonus grows per fairy level
- *   TargetStatTotalCap        optional ceiling on the granted total
+/*
+ * What each fairy gives is not a config entry: it reaches the client with the seasonal event
+ * (FairiesEventConfig.Stats). The season table and the formula live in src/utils/fairies.ts,
+ * shared with the stat engine.
  *
  * Other facts held back from the page on purpose: fairies unlock at main battle stage 10-1
  * (corroborated by TrackingEventLibrary's lm_battle_10_1 = AgeIdx 9 / BattleIdx 0), a season
  * runs 8 weeks with 3 fairies, upgrades carry over when switching fairy inside a season and
  * reset between seasons.
- * ------------------------------------------------------------------------------------------ */
-
-/** The season table itself lives in src/utils/fairies.ts, shared with the stat engine. */
-const pct = (v: number) => `${Math.round(v * 1000) / 10}%`;
-
+ */
 export default function FairiesWiki() {
     const { selectedVersion } = useGameDataContext();
     const { data: upgrades, loading, error } = useGameData<Record<string, FairyUpgrade>>(
@@ -184,9 +168,9 @@ export default function FairiesWiki() {
                                                 </>
                                             ) : '.'}
                                         </p>
-                                        {s.targetStatTotalCap !== null && (
+                                        {s.maxBonus !== null && (
                                             <p>
-                                                Total {s.targetLabel} is capped at +{pct(s.targetStatTotalCap)}.
+                                                It gives at most +{pct(s.maxBonus)}.
                                             </p>
                                         )}
                                     </div>

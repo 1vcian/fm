@@ -9,7 +9,7 @@ import { comparisonSideProfile } from './DummyTestButton';
 import { Card } from '../UI/Card';
 import { cn } from '../../lib/utils';
 import { resolveTextureVersion } from '../../utils/ascensionUtils';
-import { FAIRIES, SEASON_STATS, SeasonFairyStat, fairyRawBonus, fairyGranted, fairySummary } from '../../utils/fairies';
+import { FAIRIES, SEASON_STATS, fairyPct, fairySummary } from '../../utils/fairies';
 import { AggregatedStats } from '../../utils/statEngine';
 import { Minus, Plus } from 'lucide-react';
 import { GameAssetIcon } from '../UI/GameAssetIcon';
@@ -21,23 +21,8 @@ import { GameAssetIcon } from '../UI/GameAssetIcon';
  * two different fairies.
  *
  * The grant line shows what the fairy adds: the equipped substat pool feeding the
- * conversion (read from the profile) and, in green, what the verified step + cap math
- * grants for it. Only the fairy level is editable; the pool is what the build carries.
+ * conversion and, in green, what the engine grants for it. Only the fairy level is editable; the pool is what the build carries.
  */
-
-const pct = (v: number) => `${Math.round(v * 1000) / 10}%`;
-
-/** The substat pools the grant preview reads off AggregatedStats (all pre-fairy values). */
-function defaultPools(cfg: SeasonFairyStat, stats: AggregatedStats) {
-    const required =
-        cfg.requiredStat === 'skillDamageMulti' ? stats.skillDamageBreakdown?.substats ?? 0
-        : cfg.requiredStat === 'skillCooldownMulti' ? stats.skillCooldownBreakdown?.substats ?? 0
-        : cfg.requiredStat === 'healthMulti' ? stats.secondaryHealthMulti ?? 0
-        : 0; // flat fairy: nothing is read
-    // Block has no breakdown pool and reflect has no substats at all, so those start at 0.
-    const targetBefore = cfg.targetStat === 'criticalChance' ? stats.critChanceBreakdown?.substats ?? 0 : 0;
-    return { required, targetBefore };
-}
 
 function FairyControls({
     value,
@@ -117,15 +102,9 @@ export function FairyCard({ variant }: { variant?: 'original' | 'test' }) {
         return calculateStats({ ...side, misc: { ...side.misc, fairy: value } }, libs);
     }, [variant, ready, comparison, profile, value, libs]);
 
-    // Grant preview: exact engine numbers for the shown build and fairy (a compare side's own
-    // build; else the profile when the shown fairy is its own), the pre-fairy pools otherwise.
-    const exact = sideStats?.fairyBonus ?? (stats?.fairyBonus && value.name === stored.name ? stats.fairyBonus : null);
-    const pools = cfg && stats ? defaultPools(cfg, stats) : null;
-    const required = exact ? exact.required : pools?.required ?? 0;
-    const targetBefore = exact ? exact.targetPoolBefore : pools?.targetBefore ?? 0;
-
-    const raw = cfg ? fairyRawBonus(cfg, value.level, required) : 0;
-    const granted = cfg ? fairyGranted(cfg, raw, targetBefore) : 0;
+    // What the engine granted: on a compare side its own build, else the profile, whose fairy is
+    // the one shown.
+    const grant = sideStats?.fairyBonus ?? (variant ? undefined : stats?.fairyBonus);
 
     const texVersion = resolveTextureVersion(selectedVersion) ?? selectedVersion;
     const texture = FAIRIES.find((f) => f.name === value.name)?.texture;
@@ -139,7 +118,7 @@ export function FairyCard({ variant }: { variant?: 'original' | 'test' }) {
                     </div>
                     <div className="text-[10px] text-text-muted leading-snug">
                         {cfg
-                            ? fairySummary(cfg, value.level, pct)
+                            ? fairySummary(cfg, value.level)
                             : 'Seasonal event bonus'}
                     </div>
                 </div>
@@ -154,15 +133,15 @@ export function FairyCard({ variant }: { variant?: 'original' | 'test' }) {
 
             <FairyControls value={value} onChange={onChange} maxLevel={maxLevel} />
 
-            {cfg && stats && (
+            {cfg && grant && (
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px]">
                     {cfg.requiredStat && (
                         <span className="text-text-muted">
-                            {pct(Math.abs(required))} {cfg.requiredLabel} equipped
+                            {fairyPct(Math.abs(grant.required))} {cfg.requiredLabel} equipped
                         </span>
                     )}
                     <span className="font-mono font-bold text-green-400 ml-auto text-right">
-                        +{pct(granted)} {cfg.targetLabel}
+                        +{fairyPct(grant.granted)} {cfg.targetLabel}
                     </span>
                 </div>
             )}

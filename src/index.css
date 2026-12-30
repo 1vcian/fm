@@ -62,6 +62,25 @@
     }
 }
 
+/* The holiday snow of the update popup (components/Layout/Snowfall.tsx). */
+.snowflake {
+    position: absolute;
+    top: -8px;
+    border-radius: 9999px;
+    background: white;
+    animation: snowfall linear infinite;
+}
+
+@keyframes snowfall {
+    from {
+        transform: translate(0, 0);
+    }
+
+    to {
+        transform: translate(var(--snow-drift, 0), 105vh);
+    }
+}
+
 @keyframes shimmer {
     0% {
         background-position: -200% 0;

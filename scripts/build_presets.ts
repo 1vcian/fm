@@ -9,13 +9,13 @@
  *       keeps the builds of the existing file and only reruns the arena round robin
  *   npx tsx scripts/build_presets.ts [version] --perfection 90
  *       every substat rolled at 90% of its top roll; written next to the 100% file as
- *       ProfilePresets[.fairies_2026_11].p90.json (src/utils/fairies.ts presetsFileBase)
+ *       ProfilePresets.<season>.p90.json (src/utils/fairies.ts presetsFileBase)
  *
  * An existing file's three arena tournament leaders join the build lab, so a rerun only adds
  * stronger builds (src/presets/buildPresets.ts PresetOptions.previous).
  *
- * The fairy season is the one live now; VITE_NEW_FAIRIES_NOW=1 in the environment builds on the
- * new one (and writes the .fairies_2026_11 files).
+ * The fairies are SEASON_STATS (src/utils/fairies.ts). A new season needs its own row in
+ * PRESET_SEASONS there, with the perfections built for it.
  *
  * The libraries are the ones useStatLibraries gives the app, built from the same files with the
  * same transforms (src/utils/gameDataTransforms.ts). Run it after every config import, then
@@ -29,7 +29,7 @@ import type { UserProfile } from '../src/types/Profile';
 import { pvpConfigFromJson } from '../src/pvp/simulate';
 import { CONFIG_ROOT as ROOT, loadPresetLibs } from './presetLibs';
 import { workerPool } from './presetPool';
-import { isNewSeason, presetsFileBase } from '../src/utils/fairies';
+import { presetsFileBase } from '../src/utils/fairies';
 const versions: string[] = JSON.parse(fs.readFileSync(path.join(ROOT, 'versions.json'), 'utf8'));
 const args = process.argv.slice(2);
 const tournamentOnly = args.includes('--tournament-only');
@@ -49,8 +49,8 @@ const pool = workerPool(version);
 /** Arena battles per pair of builds and side (the noise on a build's win rate is about 1 / sqrt(all its battles)). */
 const TOURNAMENT_BATTLES_PER_SIDE = 100;
 log(`${pool.size} worker threads`);
-const file = path.join(dir, presetsFileBase(isNewSeason(), perfection));
-log(`${path.basename(file)}: substats at ${perfection}%, ${isNewSeason() ? 'new' : 'current'} fairy season`);
+const file = path.join(dir, presetsFileBase(version, perfection));
+log(`${path.basename(file)}: substats at ${perfection}%`);
 /** The file this run replaces: its arena tournament leaders join the lab (PresetOptions.previous). */
 const PREVIOUS_LEADERS = 3;
 const before: ProfilePresetsFile | null = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;

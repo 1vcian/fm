@@ -11,7 +11,7 @@ import { RefreshCw, Hash, User, Check } from 'lucide-react';
 import { getStatName } from '../../utils/statNames';
 import { cn } from '../../lib/utils';
 import { UserProfile } from '../../types/Profile';
-import { FAIRIES, SEASON_STATS, fairyRawBonus, fairyGranted, presetsFileName } from '../../utils/fairies';
+import { FAIRIES, SEASON_STATS, fairyPct, fairyRawBonus, presetsFileName } from '../../utils/fairies';
 import { useStatLibraries } from '../../hooks/useGlobalStats';
 import { distribute, placedCounts, currentAlloc, type SubstatBody } from '../../optimizer/substatOptimizer';
 import type { ProfilePreset, ProfilePresetsFile } from '../../presets/buildPresets';
@@ -52,6 +52,10 @@ const POOL_TO_SUBSTAT: Record<string, string> = {
     damageMulti: 'DamageMulti',
     criticalDamageReduction: 'CriticalDamageReduction',
     nthAttackDamageMulti: 'NthAttackDamageMulti',
+    lifeSteal: 'LifeSteal',
+    attackSpeed: 'AttackSpeed',
+    rangedDamageMulti: 'RangedDamageMulti',
+    doubleDamageChance: 'DoubleDamageChance',
 };
 
 type Body = SubstatBody;
@@ -293,7 +297,7 @@ export default function SubstatsCalculator() {
         });
     };
 
-    // Fairy preview for the allocated pools (steps + cap, same math as the engine).
+    // Fairy preview for the allocated pools (same math as the engine).
     const fairyPreview = useMemo(() => {
         if (!bestFairy.name || !secondaryStatLibrary) return null;
         const cfg = SEASON_STATS[bestFairy.name];
@@ -303,9 +307,7 @@ export default function SubstatsCalculator() {
             return (statAllocations[id] || 0) * (secondaryStatLibrary[id]?.UpperRange || 0) * (perfectionPercentage / 100);
         };
         const required = cfg.requiredStat ? poolOf(cfg.requiredStat) : 0;
-        const targetBefore = poolOf(cfg.targetStat);
-        const raw = fairyRawBonus(cfg, bestFairy.level, required);
-        const granted = fairyGranted(cfg, raw, targetBefore);
+        const granted = fairyRawBonus(cfg, bestFairy.level, required);
         return { cfg, required, granted };
     }, [bestFairy, statAllocations, secondaryStatLibrary, perfectionPercentage]);
 
@@ -471,7 +473,7 @@ export default function SubstatsCalculator() {
                                     onChange={(e) => setBestFairy({ name: bestFairy.name, level: Number(e.target.value) })}
                                     className="w-full accent-accent-primary"
                                 />
-                                <p className="text-[10px] text-text-muted mt-1 leading-snug">{SEASON_STATS[bestFairy.name].targetLabel} from {SEASON_STATS[bestFairy.name].requiredLabel}{SEASON_STATS[bestFairy.name].targetStatTotalCap !== null ? `, up to ${pctLabel(SEASON_STATS[bestFairy.name].targetStatTotalCap!)} in total` : ''}.</p>
+                                <p className="text-[10px] text-text-muted mt-1 leading-snug">{SEASON_STATS[bestFairy.name].targetLabel} from {SEASON_STATS[bestFairy.name].requiredLabel}{SEASON_STATS[bestFairy.name].maxBonus !== null ? `, up to ${fairyPct(SEASON_STATS[bestFairy.name].maxBonus!)}` : ''}.</p>
                             </div>
                         )}
                     </Card>
@@ -583,7 +585,7 @@ export default function SubstatsCalculator() {
                             <h3 className="text-lg font-bold">Best Combination</h3>
                             {fairyPreview && fairyPreview.granted > 0 ? (
                                 <span className="text-xs font-mono font-bold text-green-400">
-                                    Best fairy: {bestFairy.name} Lv {bestFairy.level}, +{pctLabel(fairyPreview.granted)} {fairyPreview.cfg.targetLabel}
+                                    Best fairy: {bestFairy.name} Lv {bestFairy.level}, +{fairyPct(fairyPreview.granted)} {fairyPreview.cfg.targetLabel}
                                 </span>
                             ) : (
                                 <span className="text-xs font-mono text-text-muted">No fairy improves this build</span>

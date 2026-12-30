@@ -1,34 +1,24 @@
 /**
- * Fairies: the seasonal LiveOps feature added in 2.9.0. Mechanics verified from
- * libil2cpp.so build 2026_09_02_09_08:
+ * Fairies: the seasonal LiveOps feature added in 2.9.0. Mechanics read from libil2cpp.so of
+ * 2.13.0 (config 2026_12_21_11_23):
  *
- *   FairyHelpers.CalculateRawBonus (RVA 0x775203C; 0x7804B9C in build 2026_10_08_09_03):
- *     required = Stats.GetDisplayedSecondaryTotal (0x7864100): the sum of each line rounded by
- *                SecondaryStatHelper.RoundToDisplayResolution, i.e. the values the game shows
- *     steps    = FloorToInt(required / RequiredStatValueDivider + MultipleTolerance), then |steps|
- *                (MultipleTolerance = Ratio1000(1) = 0.001, FairyHelpers .cctor 0x7804D80)
- *     perStep  = TargetStatBonus + TargetStatBonusPerLevel * (level - 1)
- *     raw      = |steps| * perStep
+ *   FairyHelpers.GetSteps (RVA 0x7C7C394):
+ *     steps = (int)((Stats.GetTotal(node) - Stats.GetPart(Fairy, node)) / TrackedStat.FixedValue)
+ *             a plain division of fixed point numbers (millionths), rounded down: the 0.001
+ *             tolerance and the display rounding of the earlier builds are gone. No tracked stat
+ *             (a flat fairy) is one step.
+ *     node is the whole StatNode (stat, layer, condition, target). Only the item, pet and mount
+ *     substats have the tracked nodes (SecondaryStatLibrary), so the total is the substat pool.
+ *   FairyHelpers.GetBonusAtLevel (0x7C7C768): FixedValue + BonusPerLevel * (level - 1)
+ *   FairyHelpers.GetBonus (0x7C7C544): steps * bonus, at most MaxValue when that is not 0
+ *     (HasMax 0x7C7C814). The limit is on what the fairy gives, not on the target's total.
+ *   Stats.IsIncludedInPowerCalculation (0x7C04F0C): never for StatSource.Fairy.
  *
- *   FairyHelpers.ApplyFairyStat (RVA 0x7751CA0; 0x7804818 in build 2026_10_08_09_03):
- *     when raw != 0 the target's secondary-stat pool becomes
- *     min(poolTotal + raw, TargetStatTotalCap) -- the cap clamps the POOL TOTAL, not the
- *     grant (so a pool already above the cap is pulled down to it), and both required and
- *     target totals live in the game's SecondaryStatType aggregate (item/pet substats), which
- *     maps to statEngine's secondaryStats pools. Called from CalculateTotalStats (0x77B3AF0),
- *     so it applies in every mode, PvP snapshots included.
- *
- * The per-fairy rows (FairyStatLibrary) are NOT in the client config archive: they arrive
- * inside FairiesEventConfig.Stats with the live event (ServerGameConfig LiveOps template).
- * SEASON_STATS reads one of two transcribed tables, by the UTC clock (NEW_SEASON_FROM). Both
- * must be re-checked each season.
- *   SEASON_2026_09: the event live from 2026-09-07 09:30 to 2026-11-02 18:00 UTC
- *     (FairiesEventConfig.Stats as the server sent it on 2026-11-01). Base equals growth.
- *   SEASON_2026_11: read in game on 2026-11-03 (Choose your Fairy screen and the Lv. 1 fairy
- *     panels, which show the per-level growth in green): Mira -4.5% (+0.5%) incoming Critical
- *     Damage per -4% Skill Cooldown, total capped at 70%; Tira +5.5% (+0.5%) Damage per +10%
- *     Health; Lora +30% (+10%) Damage on every 5th attack, flat. With base + growth x (level - 1)
- *     level 20 is 14%, 15% and 220%, the values of the official Discord teaser.
+ * The rows are NOT in the client config archive: they arrive inside FairiesEventConfig.Stats
+ * with the live event (ServerGameConfig LiveOps template), in the order of
+ * FairiesVisualConfig.Fairies: Mira, Tira, Lora. SEASON_STATS is the event live from 2026-12-29
+ * 11:00 to 2027-02-22 11:00 UTC, as the server sent it on 2026-12-30. It must be replaced each
+ * season.
  */
 
 export type FairyName = 'Mira' | 'Tira' | 'Lora';
@@ -43,191 +33,116 @@ export const FAIRIES: { name: FairyName; texture: string }[] = [
 export const FAIRY_MAX_LEVEL = 20;
 
 /**
- * statEngine pools a fairy can grant into (SecondaryStatType in game). criticalDamageReduction
- * and nthAttackDamageMulti exist from build 2026_10_27_09_45, with the description formats
- * FairyCritDamageReductionDescriptionFormat and FairyNthAttackDamageDescriptionFormat (Fairies
- * localization table); damageMulti is the DamageMulti substat pool.
+ * statEngine secondaryStats pools a fairy can grant into (SecondaryStatType in game).
+ * reflectChance has no pool and lands on the final stat.
  */
-export type FairyTargetStat = 'criticalChance' | 'blockChance' | 'reflectChance' | 'criticalDamageReduction' | 'nthAttackDamageMulti' | 'damageMulti';
+export type FairyTargetStat = 'criticalChance' | 'blockChance' | 'reflectChance' | 'criticalDamageReduction' | 'nthAttackDamageMulti' | 'damageMulti'
+    | 'lifeSteal' | 'rangedDamageMulti' | 'doubleDamageChance';
+
+/** statEngine secondaryStats pools a fairy can read. */
+export type FairyRequiredStat = 'skillDamageMulti' | 'skillCooldownMulti' | 'healthMulti' | 'attackSpeed' | 'lifeSteal';
 
 export interface SeasonFairyStat {
     /** statEngine secondaryStats pool the fairy grants into (SecondaryStatType in game). */
     targetStat: FairyTargetStat;
     targetLabel: string;
+    /** Stats[0].FixedValue: what one step gives at level 1. */
     targetStatBonus: number;
+    /** BonusPerLevel. */
     targetStatBonusPerLevel: number;
-    /** statEngine secondaryStats pool the conversion reads; null for a flat fairy. */
-    requiredStat: 'skillDamageMulti' | 'skillCooldownMulti' | 'healthMulti' | null;
+    /** statEngine secondaryStats pool the conversion reads (TrackedStat); null for a flat fairy. */
+    requiredStat: FairyRequiredStat | null;
     requiredLabel: string;
+    /** TrackedStat.FixedValue: how much of it makes a step. */
     requiredStatValueDivider: number;
     /** Skill Cooldown substats are reductions, so their steps read as "-1%" in game. */
     requiredStatIsReduction?: boolean;
-    /** FairyStatLibrary.TargetStatTotalCap is Nullable<F64>: null means no cap. */
-    targetStatTotalCap: number | null;
+    /** Stats[0].MaxValue: the most the fairy can give; null when it has none (0 in the data). */
+    maxBonus: number | null;
 }
 
-const SEASON_2026_09: Record<FairyName, SeasonFairyStat> = {
+export const SEASON_STATS: Record<FairyName, SeasonFairyStat> = {
     Mira: {
-        targetStat: 'criticalChance',
-        targetLabel: 'Critical Chance',
-        targetStatBonus: 0.01,
-        targetStatBonusPerLevel: 0.01,
-        requiredStat: 'skillDamageMulti',
-        requiredLabel: 'Skill Damage',
-        requiredStatValueDivider: 0.15,
-        targetStatTotalCap: 0.8,
-    },
-    Tira: {
-        targetStat: 'blockChance',
-        targetLabel: 'Block Chance',
-        targetStatBonus: 0.0025,
+        targetStat: 'lifeSteal',
+        targetLabel: 'Life Steal',
+        targetStatBonus: 0.0211,
         targetStatBonusPerLevel: 0.0025,
-        requiredStat: 'skillCooldownMulti',
-        requiredLabel: 'Skill Cooldown',
-        requiredStatValueDivider: 0.01,
-        requiredStatIsReduction: true,
-        targetStatTotalCap: 0.3,
-    },
-    Lora: {
-        targetStat: 'reflectChance',
-        targetLabel: 'Reflect Chance',
-        targetStatBonus: 0.0075,
-        targetStatBonusPerLevel: 0.0075,
         requiredStat: 'healthMulti',
         requiredLabel: 'Health',
-        requiredStatValueDivider: 0.1,
-        targetStatTotalCap: 0.3,
-    },
-};
-
-const SEASON_2026_11: Record<FairyName, SeasonFairyStat> = {
-    Mira: {
-        targetStat: 'criticalDamageReduction',
-        targetLabel: 'Incoming Critical Damage Reduction',
-        targetStatBonus: 0.045,
-        targetStatBonusPerLevel: 0.005,
-        requiredStat: 'skillCooldownMulti',
-        requiredLabel: 'Skill Cooldown',
-        requiredStatValueDivider: 0.04,
-        requiredStatIsReduction: true,
-        targetStatTotalCap: 0.7,
+        requiredStatValueDivider: 0.05,
+        maxBonus: null,
     },
     Tira: {
-        targetStat: 'damageMulti',
-        targetLabel: 'Damage',
-        targetStatBonus: 0.055,
-        targetStatBonusPerLevel: 0.005,
-        requiredStat: 'healthMulti',
-        requiredLabel: 'Health',
+        targetStat: 'rangedDamageMulti',
+        targetLabel: 'Ranged Damage',
+        targetStatBonus: 0.0122,
+        targetStatBonusPerLevel: 0.0017,
+        requiredStat: 'attackSpeed',
+        requiredLabel: 'Attack Speed',
         requiredStatValueDivider: 0.1,
-        targetStatTotalCap: null,
+        maxBonus: null,
     },
     Lora: {
-        targetStat: 'nthAttackDamageMulti',
-        targetLabel: 'Damage on every 5th attack',
-        targetStatBonus: 0.3,
-        targetStatBonusPerLevel: 0.1,
-        requiredStat: null,
-        requiredLabel: '',
-        requiredStatValueDivider: 0,
-        targetStatTotalCap: null,
+        targetStat: 'doubleDamageChance',
+        targetLabel: 'Double Chance',
+        targetStatBonus: 0.0335,
+        targetStatBonusPerLevel: 0.0035,
+        requiredStat: 'lifeSteal',
+        requiredLabel: 'Life Steal',
+        requiredStatValueDivider: 0.1,
+        maxBonus: null,
     },
 };
 
-/** When SEASON_2026_11 takes over: 2026-11-03 00:00 UTC. */
-export const NEW_SEASON_FROM = Date.UTC(2026, 10, 3);
-
 /**
- * VITE_NEW_FAIRIES_NOW=1 shows the new season at once: in the gitignored .env.local for local
- * checks, or in the environment of scripts/build_presets.ts (read by its worker threads too).
+ * The preset builds files (scripts/build_presets.ts), newest first: the season they were searched
+ * with, the first version they exist for, and the substat perfections (% of the top roll)
+ * published for it. Versions before all of them have ProfilePresets.json (100% only).
  */
-const FORCE_NEW_SEASON = (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_NEW_FAIRIES_NOW === '1'
-    || (typeof process !== 'undefined' && process.env?.VITE_NEW_FAIRIES_NOW === '1');
-
-export const isNewSeason = (now = Date.now()) => FORCE_NEW_SEASON || now >= NEW_SEASON_FROM;
-
-const currentSeason = () => (isNewSeason() ? SEASON_2026_11 : SEASON_2026_09);
-
-/** The season's table, read again at every access so a page left open switches at NEW_SEASON_FROM. */
-export const SEASON_STATS: Record<FairyName, SeasonFairyStat> = new Proxy({} as Record<FairyName, SeasonFairyStat>, {
-    get: (_, k) => currentSeason()[k as FairyName],
-    has: (_, k) => k in currentSeason(),
-    ownKeys: () => Reflect.ownKeys(currentSeason()),
-    getOwnPropertyDescriptor: (_, k) => Reflect.getOwnPropertyDescriptor(currentSeason(), k),
-});
-
-/**
- * The preset builds files of a config version. Built on SEASON_2026_11 once it is live
- * (scripts/build_presets.ts run with those fairies), at each substat perfection of
- * PRESET_PERFECTIONS; ProfilePresets.json (100% only) otherwise.
- */
-/** The first version whose builds were searched with the 2026_11 season; later versions are built the same way. */
-const FIRST_NEW_SEASON_PRESETS = '2026_10_27_09_45';
-/** Substat perfections (% of the top roll) the preset builds are searched at, for a season with them. */
-export const PRESET_PERFECTIONS = [80, 85, 90, 95, 100];
-const newSeasonPresets = (version: string | null | undefined, now: number) => !!version && isNewSeason(now) && version >= FIRST_NEW_SEASON_PRESETS;
+const PRESET_SEASONS: { id: string; since: string; perfections: number[] }[] = [
+    { id: 'fairies_2026_12', since: '2026_12_21_11_23', perfections: [100] },
+    { id: 'fairies_2026_11', since: '2026_10_27_09_45', perfections: [80, 85, 90, 95, 100] },
+];
+const presetSeason = (version: string | null | undefined) => PRESET_SEASONS.find(s => !!version && version >= s.since);
 
 /** The perfections a version's preset builds come in. */
-export const presetPerfections = (version: string | null | undefined, now = Date.now()) =>
-    newSeasonPresets(version, now) ? PRESET_PERFECTIONS : [100];
+export const presetPerfections = (version: string | null | undefined) => presetSeason(version)?.perfections ?? [100];
 
 /** "ProfilePresets.json", "ProfilePresets.fairies_2026_11.p90.json": the file of a version at a perfection. */
-export const presetsFileBase = (newSeason: boolean, perfection = 100) =>
-    `${newSeason ? 'ProfilePresets.fairies_2026_11' : 'ProfilePresets'}${perfection < 100 ? `.p${perfection}` : ''}.json`;
-
-export const presetsFileName = (version: string | null | undefined, perfection = 100, now = Date.now()) => {
-    const ok = presetPerfections(version, now).includes(perfection) ? perfection : 100;
-    return presetsFileBase(newSeasonPresets(version, now), ok);
+export const presetsFileBase = (version: string | null | undefined, perfection = 100) => {
+    const season = presetSeason(version);
+    return `ProfilePresets${season ? `.${season.id}` : ''}${perfection < 100 ? `.p${perfection}` : ''}.json`;
 };
+
+/** As presetsFileBase, falling back to 100% when the perfection is not published. */
+export const presetsFileName = (version: string | null | undefined, perfection = 100) =>
+    presetsFileBase(version, presetPerfections(version).includes(perfection) ? perfection : 100);
 
 /** The bonus one step grants at a given fairy level (binary: base + growth x (level - 1)). */
 export function fairyPerStep(cfg: SeasonFairyStat, level: number): number {
     return cfg.targetStatBonus + cfg.targetStatBonusPerLevel * (Math.max(1, level) - 1);
 }
 
-/** FairyHelpers.MultipleTolerance: Ratio1000(1), added before the floor. */
-export const FAIRY_MULTIPLE_TOLERANCE = 0.001;
+/** Fixed point as the game divides (FD6, millionths): 0.3 / 0.1 is 3 steps, never 2.9999. */
+const millionths = (v: number) => Math.round(v * 1e6);
 
-/**
- * CalculateRawBonus (0x783E894 in 2026_10_27_09_45): HasRequiredStat is
- * RequiredStatValueDivider != 0. Without it the fairy is flat ("Gain {0}."): the level's bonus,
- * whatever is equipped (GetBonusAtLevel 0x783EAA0). With it, whole steps of the displayed
- * required total, with the game's tolerance, and nothing when that total is 0.
- */
+/** What the fairy gives for a required total (GetSteps, GetBonus). */
 export function fairyRawBonus(cfg: SeasonFairyStat, level: number, requiredTotal: number): number {
-    if (!cfg.requiredStatValueDivider) return fairyPerStep(cfg, level);
-    if (requiredTotal === 0) return 0;
-    const steps = Math.abs(Math.floor(requiredTotal / cfg.requiredStatValueDivider + FAIRY_MULTIPLE_TOLERANCE));
-    return steps * fairyPerStep(cfg, level);
+    const steps = cfg.requiredStatValueDivider
+        ? Math.max(0, Math.floor(millionths(requiredTotal) / millionths(cfg.requiredStatValueDivider)))
+        : 1;
+    const bonus = steps * fairyPerStep(cfg, level);
+    return cfg.maxBonus === null ? bonus : Math.min(bonus, cfg.maxBonus);
 }
 
-/** What a raw grant actually adds to a pool at `targetBefore`, after the optional cap. */
-export function fairyGranted(cfg: SeasonFairyStat, raw: number, targetBefore: number): number {
-    if (raw <= 0) return 0;
-    const total = targetBefore + raw;
-    const after = cfg.targetStatTotalCap === null ? total : Math.min(total, cfg.targetStatTotalCap);
-    return Math.max(0, after - targetBefore);
-}
+/** A share as a percentage with up to two decimals: "2.11%", "5%". */
+export const fairyPct = (v: number) => `${Math.round(v * 1e4) / 100}%`;
 
-/** "+X Target" (flat) or "+X Target per +Y Required equipped", plus ", cap +Z" when capped. */
-export function fairySummary(cfg: SeasonFairyStat, level: number, pct: (v: number) => string): string {
-    const gain = `+${pct(fairyPerStep(cfg, level))} ${cfg.targetLabel}`;
+/** "+X Target" (flat) or "+X Target per +Y Required equipped", plus ", up to +Z" with a limit. */
+export function fairySummary(cfg: SeasonFairyStat, level: number): string {
+    const gain = `+${fairyPct(fairyPerStep(cfg, level))} ${cfg.targetLabel}`;
     const per = cfg.requiredStatValueDivider && cfg.requiredStat
-        ? ` per ${cfg.requiredStatIsReduction ? '-' : '+'}${pct(cfg.requiredStatValueDivider)} ${cfg.requiredLabel} equipped`
+        ? ` per ${cfg.requiredStatIsReduction ? '-' : '+'}${fairyPct(cfg.requiredStatValueDivider)} ${cfg.requiredLabel} equipped`
         : '';
-    const cap = cfg.targetStatTotalCap === null ? '' : `, cap +${pct(cfg.targetStatTotalCap)}`;
-    return gain + per + cap;
-}
-
-/** ApplyFairyStat: a non-zero raw grant lands in the pool, whose total is clamped to the cap. */
-export function applyFairyBonus(
-    cfg: SeasonFairyStat,
-    level: number,
-    requiredTotal: number,
-    currentTargetTotal: number
-): number {
-    const raw = fairyRawBonus(cfg, level, requiredTotal);
-    if (raw === 0) return currentTargetTotal;
-    const total = currentTargetTotal + raw;
-    return cfg.targetStatTotalCap === null ? total : Math.min(total, cfg.targetStatTotalCap);
+    return gain + per + (cfg.maxBonus === null ? '' : `, up to +${fairyPct(cfg.maxBonus)}`);
 }

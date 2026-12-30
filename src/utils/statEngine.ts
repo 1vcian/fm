@@ -5,7 +5,7 @@
 
 import { mergeClanModifiers, clanNodeValueAtLevel } from './clanTechStacking';
 import { UserProfile } from '../types/Profile';
-import { SEASON_STATS as FAIRY_SEASON_STATS, applyFairyBonus, FairyTargetStat } from './fairies';
+import { SEASON_STATS as FAIRY_SEASON_STATS, fairyRawBonus, FairyTargetStat } from './fairies';
 import { attackIntervalSeconds, doubleCycleSeconds, weaponHitsPerSecond } from './constants';
 import { BUFF_SKILL_TYPES, buffActiveTicks, skillCycleTicks } from '../engine/skills';
 import { skillYieldPerCast } from '../engine/skillYield';
@@ -148,9 +148,9 @@ export interface AggregatedStats {
         target: FairyTargetStat;
         /** The required substat pool that fed the conversion. */
         required: number;
-        /** The target pool's total before the grant (the cap clamps required + this). */
+        /** The target pool's total before the grant. */
         targetPoolBefore: number;
-        /** What the fairy actually added after the cap. */
+        /** What the fairy added. */
         granted: number;
     };
     doubleDamageChance: number;
@@ -1701,23 +1701,20 @@ export class StatEngine {
 
         this.debugLogs.push(`Flat Stats: Damage=${flatDamageWithMelee.toFixed(0)} (skillPassive: ${this.stats.skillPassiveDamage.toFixed(0)}, mount: ${this.mountDamage.toFixed(0)}), Health=${flatHealth.toFixed(0)} (skillPassive: ${this.stats.skillPassiveHealth.toFixed(0)}, mount: ${this.mountHealth.toFixed(0)})`);
 
-        // Seasonal fairy: converts one equipped substat pool into another. It runs before the
-        // multiplier layers read the pools: a fairy can grant into DamageMulti (Lora), and
-        // ApplyFairyStat writes the SecondaryStatType aggregate those layers read. Semantics from
-        // FairyHelpers in the binary (see src/utils/fairies.ts): whole steps of the required
-        // pool, and the cap clamps the target pool's total rather than the grant. Applied on
-        // the secondary pools so the grant merges through the same additive path as substats;
-        // reflect has no substat pool, so it lands on the final stat directly.
+        // Seasonal fairy: converts one equipped substat pool into another (see src/utils/fairies.ts).
+        // It runs before the multiplier layers read the pools: in game its contribution has the
+        // same StatNode as the substat it grants, so it adds to that pool. Reflect has no substat
+        // pool, so it lands on the final stat directly.
         const fairy = this.profile.misc.fairy;
         this.stats.fairyBonus = undefined;
         if (fairy?.name) {
             const fairyCfg = FAIRY_SEASON_STATS[fairy.name];
-            // A flat fairy ("Gain {0}.", RequiredStatValueDivider 0) reads no required pool.
+            // A flat fairy ("Gain {0}.") reads no required pool.
             const fairyRequired = fairyCfg.requiredStat ? this.secondaryStats[fairyCfg.requiredStat] : 0;
             const poolBefore = fairyCfg.targetStat === 'reflectChance'
                 ? this.stats.reflectChance || 0
                 : this.secondaryStats[fairyCfg.targetStat];
-            const poolAfter = applyFairyBonus(fairyCfg, fairy.level, fairyRequired, poolBefore);
+            const poolAfter = poolBefore + fairyRawBonus(fairyCfg, fairy.level, fairyRequired);
             if (fairyCfg.targetStat === 'reflectChance') {
                 this.stats.reflectChance = poolAfter;
             } else {
